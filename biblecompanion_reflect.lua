@@ -16,6 +16,7 @@ local util = require("util")
 local _ = require("gettext")
 local T = require("ffi/util").template
 local Screen = require("device").screen
+local Blitbuffer = require("ffi/blitbuffer")
 
 local Bible = require("biblecompanion_bible")
 local Books = require("biblecompanion_books")
@@ -63,9 +64,13 @@ function BibleCompanion:reflectFromHighlight(hl)
         UIManager:show(InfoMessage:new{ text = T(_("Could not tell which verse this is: %1."), err) })
         return
     end
+    self:reflectionsOn(ref, text)
+end
+
+-- the reflections on ref and "New reflection" (straight to writing when there are none)
+function BibleCompanion:reflectionsOn(ref, text)
     local existing = self:reflections():forRef(ref)
     if #existing == 0 then return self:editReflection(nil, ref, text) end
-    -- earlier reflections on this verse first
     local dialog
     local buttons = { { { text = _("New reflection"), callback = function() UIManager:close(dialog); self:editReflection(nil, ref, text) end } } }
     for _i, r in ipairs(existing) do
@@ -88,6 +93,7 @@ function BibleCompanion:editReflection(r, ref, quote, on_saved)
         local saved
         if r then saved = self:reflections():update(r.id, note)
         else saved = self:reflections():add{ ref = ref, quote = quote, note = note, bible = self:bibleKey() } end
+        self:refreshMarks()
         if on_saved then on_saved(saved) end
         return saved
     end
@@ -138,7 +144,10 @@ function BibleCompanion:showReflection(r, on_change)
         { text = _("Delete"), callback = function()
             UIManager:show(ConfirmBox:new{
                 text = T(_("Delete this reflection on %1?"), self:label(r.ref)), ok_text = _("Delete"),
-                ok_callback = function() UIManager:close(viewer); self:reflections():remove(r.id); if on_change then on_change() end end,
+                ok_callback = function()
+                    UIManager:close(viewer); self:reflections():remove(r.id); self:refreshMarks()
+                    if on_change then on_change() end
+                end,
             })
         end },
     }
@@ -250,5 +259,83 @@ function BibleCompanion:exportReflections()
 end
 
 function BibleCompanion:onBibleCompanionReflections() self:browseReflections(); return true end
+
+-- ---------------------------------------------------------------- the marks
+
+-- A thin bar in the left margin beside each verse you have reflected on; tap it for
+-- its reflections. Verses are found once per book opened (findVerse) and remembered.
+function BibleCompanion:initMarks()
+    self.mark_xp, self.mark_rects = {}, {}
+    self.ui.view:registerViewModule("biblecompanion_marks", self)
+    self.ui:registerTouchZones({ {
+        id = "biblecompanion_mark_tap", ges = "tap",
+        screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 },
+        overrides = { "readerhighlight_tap", "tap_forward", "tap_backward", "readermenu_tap", "readerconfigmenu_tap" },
+        handler = function(ges) return self:onMarkTap(ges) end,
+    } })
+end
+
+-- start and end (the next verse's start, or ~40 words on) of r's verses, remembered
+function BibleCompanion:markSpan(r)
+    local span = self.mark_xp[r.id]
+    if span == nil then
+        local doc = self.ui.document
+        local s = self:findVerse(r.ref)
+        local e = s and self:findVerse({ book = r.ref.book, chapter = r.ref.chapter, from = r.ref.to + 1 })
+        if s and not (e and doc:compareXPointers(s, e) > 0) then
+            e = s
+            for _i = 1, 40 do e = doc:getNextVisibleWordEnd(e) or e end
+        end
+        span = s and { s, e } or false
+        self.mark_xp[r.id] = span
+    end
+    return span or nil
+end
+
+function BibleCompanion:paintTo(bb, x, y)
+    self.mark_rects = {}
+    local doc = self.ui.document
+    local bibles, key = self:bibleInfo()
+    if not (bibles[key] and doc) then return end
+    -- the book on screen, from the contents
+    local book
+    for _i, title in ipairs(self.ui.toc:getFullTocTitleByPage(self.ui:getCurrentPage()) or {}) do
+        book = book or Bible.split_heading(title)
+    end
+    if not book then return end
+    local top = doc:getCurrentPos()
+    local bottom = top + self.ui.view.visible_area.h
+    local w, gap = Screen:scaleBySize(3), Screen:scaleBySize(6)
+    for _i, r in ipairs(self:reflections():book(book)) do
+        local span = self:markSpan(r)
+        if span and doc:getPosFromXPointer(span[1]) <= bottom and doc:getPosFromXPointer(span[2]) >= top then
+            local boxes = doc:getScreenBoxesFromPositions(span[1], span[2], true) or {}
+            local y0, y1, x0
+            for _j, b in ipairs(boxes) do
+                y0, y1 = math.min(y0 or b.y, b.y), math.max(y1 or 0, b.y + b.h)
+                x0 = math.min(x0 or b.x, b.x)
+            end
+            if y0 then
+                local rect = { x = x + math.max(0, x0 - gap - w), y = y + y0, w = w, h = y1 - y0, ref = r.ref }
+                bb:paintRect(rect.x, rect.y, rect.w, rect.h, Blitbuffer.COLOR_DARK_GRAY)
+                table.insert(self.mark_rects, rect)
+            end
+        end
+    end
+end
+
+function BibleCompanion:onMarkTap(ges)
+    local slack = Screen:scaleBySize(20)
+    for _i, m in ipairs(self.mark_rects or {}) do
+        if math.abs(ges.pos.x - (m.x + m.w / 2)) <= slack and ges.pos.y >= m.y - slack / 2 and ges.pos.y <= m.y + m.h + slack / 2 then
+            self:reflectionsOn(m.ref)
+            return true
+        end
+    end
+end
+
+function BibleCompanion:refreshMarks()
+    if self.mark_xp then UIManager:setDirty(self.ui.dialog, "ui") end
+end
 
 end

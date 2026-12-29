@@ -43,6 +43,7 @@ function BibleCompanion:init()
         category = "none", event = "BibleCompanionReflections", title = _("Bible: reflections"), general = true,
     })
     self.ui.menu:registerToMainMenu(self)
+    if self.ui.rolling then self:initMarks() end
     if self.ui.highlight then
         self.ui.highlight:addToHighlightDialog("13_reflect", function(this)
             return {
@@ -259,8 +260,9 @@ function BibleCompanion:openIn(bible, ref)
     end
 end
 
--- go to ref in the open book; its xpointer when found
-function BibleCompanion:jumpTo(ref)
+-- where verse ref.from starts in the open book (an xpointer), without moving there;
+-- nil, reason when not found
+function BibleCompanion:findVerse(ref)
     local doc = self.ui.document
     local bibles, key = self:bibleInfo()
     local known = bibles[key]
@@ -268,11 +270,7 @@ function BibleCompanion:jumpTo(ref)
     for _i, f in ipairs(Bible.formats(self:formatsDir())) do
         if known and f.id == known.format then fmt = f end
     end
-    local where = Bible.label(ref, known and known.lang or "en")
-    if not fmt then
-        UIManager:show(InfoMessage:new{ text = T(_("This book isn't known as a Bible yet: cannot find %1."), where) })
-        return false
-    end
+    if not fmt then return nil, "unknown" end
     self.ui.toc:fillToc()
     local start, stop = Bible.toc_target(self.ui.toc.toc or {}, ref)
     local xp
@@ -289,8 +287,11 @@ function BibleCompanion:jumpTo(ref)
             if ok and inside then xp = cand break end
         end
     elseif fmt.search and start then
-        self.ui.rolling:onGotoXPointer(start)
-        local hits = doc:findText(fmt.search(ref), 0, 0, false, self.ui.view.state.page, false, 30, 0) or {}
+        -- the search runs from the document's position: move there quietly and back
+        local pos = doc:getCurrentPos()
+        doc:gotoXPointer(start)
+        local hits = doc:findText(fmt.search(ref), 0, 0, false, nil, false, 30, 0) or {}
+        doc:gotoPos(pos)
         for _i, hit in ipairs(hits) do
             local before_stop = not stop or doc:compareXPointers(hit.start, stop) > 0
             local after_start = doc:compareXPointers(start, hit.start) >= 0
@@ -299,8 +300,18 @@ function BibleCompanion:jumpTo(ref)
             if before_stop and after_start and not after_digit then xp = hit.start break end
         end
     end
+    return xp, stop
+end
+
+-- go to ref in the open book; its xpointer when found
+function BibleCompanion:jumpTo(ref)
+    local xp, why = self:findVerse(ref)
+    local bibles, key = self:bibleInfo()
+    local where = Bible.label(ref, bibles[key] and bibles[key].lang or "en")
     if not xp then
-        UIManager:show(InfoMessage:new{ text = T(_("%1 was not found in this Bible."), where) })
+        UIManager:show(InfoMessage:new{ text = why == "unknown"
+            and T(_("This book isn't known as a Bible yet: cannot find %1."), where)
+            or T(_("%1 was not found in this Bible."), where) })
         return false
     end
     self.ui.rolling:onGotoXPointer(xp, xp)
