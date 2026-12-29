@@ -1,0 +1,254 @@
+--[[--
+Reflections in KOReader: select part of a verse → "Reflect"; Bible Companion → Reflections
+(by book, search, export to Markdown); a verse card shows the reflections on its verse.
+Adds methods to the BibleCompanion plugin (main.lua).
+--]]--
+
+local ButtonDialog = require("ui/widget/buttondialog")
+local ConfirmBox = require("ui/widget/confirmbox")
+local InfoMessage = require("ui/widget/infomessage")
+local InputDialog = require("ui/widget/inputdialog")
+local Menu = require("ui/widget/menu")
+local TextViewer = require("ui/widget/textviewer")
+local UIManager = require("ui/uimanager")
+local lfs = require("libs/libkoreader-lfs")
+local util = require("util")
+local _ = require("gettext")
+local T = require("ffi/util").template
+local Screen = require("device").screen
+
+local Bible = require("biblecompanion_bible")
+local Books = require("biblecompanion_books")
+local Reflections = require("biblecompanion_reflections")
+
+local function list_dir(d)
+    local names = {}
+    if lfs.attributes(d, "mode") == "directory" then
+        for f in lfs.dir(d) do names[#names + 1] = f end
+    end
+    return names
+end
+
+local function oneline(text, n)
+    text = (text or ""):gsub("%s+", " ")
+    if #text > n then text = text:sub(1, n):gsub("[\128-\191]+$", ""):gsub("[\192-\255]$", "") .. "…" end
+    return text
+end
+
+return function(BibleCompanion)
+
+function BibleCompanion:reflections()
+    if not self.refl then
+        self.refl = Reflections.open(self.dir .. "/reflections", { mkdir = function(d) util.makePath(d) end })
+    end
+    return self.refl
+end
+
+-- the language of the open Bible (for labels), English otherwise
+function BibleCompanion:lang()
+    local bibles, key = self:bibleInfo()
+    return key and bibles[key] and bibles[key].lang or "en"
+end
+
+function BibleCompanion:label(ref) return Bible.label(ref, self:lang()) end
+
+-- ---------------------------------------------------------------- writing
+
+function BibleCompanion:reflectFromHighlight(hl)
+    local text = hl.selected_text and hl.selected_text.text
+    local pos0, pos1 = self:takeSelection(hl)
+    if not pos0 then return end
+    local ref, err = self:refAt(pos0, pos1)
+    if not ref then
+        UIManager:show(InfoMessage:new{ text = T(_("Could not tell which verse this is: %1."), err) })
+        return
+    end
+    local existing = self:reflections():forRef(ref)
+    if #existing == 0 then return self:editReflection(nil, ref, text) end
+    -- earlier reflections on this verse first
+    local dialog
+    local buttons = { { { text = _("New reflection"), callback = function() UIManager:close(dialog); self:editReflection(nil, ref, text) end } } }
+    for _i, r in ipairs(existing) do
+        buttons[#buttons + 1] = { { text = self:label(r.ref) .. " · " .. oneline(r.note, 40), align = "left",
+            callback = function() UIManager:close(dialog); self:showReflection(r) end } }
+    end
+    dialog = ButtonDialog:new{ title = T(_("Reflections on %1"), self:label(ref)), buttons = buttons }
+    UIManager:show(dialog)
+end
+
+-- write a new reflection (r = nil: on ref, quoting quote) or edit r
+function BibleCompanion:editReflection(r, ref, quote, on_saved)
+    ref = r and r.ref or ref
+    quote = r and r.quote or quote
+    local input
+    local function save()
+        local note = input:getInputText()
+        UIManager:close(input)
+        if note:match("^%s*$") then return end
+        local saved
+        if r then saved = self:reflections():update(r.id, note)
+        else saved = self:reflections():add{ ref = ref, quote = quote, note = note, bible = self:bibleKey() } end
+        if on_saved then on_saved(saved) end
+        return saved
+    end
+    local buttons = { {
+        { text = _("Cancel"), id = "close", callback = function() UIManager:close(input) end },
+        { text = _("Save"), is_enter_default = true, callback = function()
+            local saved = save()
+            if saved and not r then UIManager:show(InfoMessage:new{ text = T(_("Reflection on %1 saved."), self:label(ref)), timeout = 1 }) end
+        end },
+    } }
+    -- a new reflection on verses just read: learn them too (with Flashcards)
+    if not r and ref.verses and self.ui.flashcards then
+        table.insert(buttons[1], 2, { text = _("Save + memorise"), callback = function()
+            if save() then self:offerCards(ref, function(specs) self.ui.flashcards:addCards(specs) end) end
+        end })
+    end
+    input = InputDialog:new{
+        title = (r and _("Edit reflection · ") or _("Reflect · ")) .. self:label(ref),
+        description = quote and quote ~= "" and ("“" .. oneline(quote, 200) .. "”") or nil,
+        input = r and r.note or "",
+        allow_newline = true,
+        fullscreen = true, condensed = true,
+        buttons = buttons,
+    }
+    UIManager:show(input)
+    input:onShowKeyboard()
+end
+
+-- ---------------------------------------------------------------- reading
+
+function BibleCompanion:reflectionText(r)
+    local parts = {}
+    if r.quote and r.quote ~= "" then parts[#parts + 1] = "“" .. r.quote:gsub("%s+", " ") .. "”\n" end
+    parts[#parts + 1] = r.note or ""
+    parts[#parts + 1] = "\n— " .. os.date("%Y-%m-%d", r.updated or r.created)
+        .. (r.updated and r.created and r.updated ~= r.created and (" " .. _("(edited)")) or "")
+    return table.concat(parts, "\n")
+end
+
+-- one reflection: read it, edit, delete, go to its verse. on_change() after an edit or delete
+function BibleCompanion:showReflection(r, on_change)
+    local viewer
+    local function go(fn) UIManager:close(viewer); fn() end
+    local buttons = {
+        { text = _("Edit"), callback = function() go(function()
+            self:editReflection(r, nil, nil, function(saved) if on_change then on_change() end; self:showReflection(saved, on_change) end)
+        end) end },
+        { text = _("Delete"), callback = function()
+            UIManager:show(ConfirmBox:new{
+                text = T(_("Delete this reflection on %1?"), self:label(r.ref)), ok_text = _("Delete"),
+                ok_callback = function() UIManager:close(viewer); self:reflections():remove(r.id); if on_change then on_change() end end,
+            })
+        end },
+    }
+    local here = self:bibleKey() and self:bibleInfo()[self:bibleKey()]
+    local where = here and { path = self.ui.document.file } or self:bibleOf(r)
+    if where then
+        buttons[#buttons + 1] = { text = _("Go to verse"), callback = function() go(function()
+            if self.reflection_menu then UIManager:close(self.reflection_menu) end
+            if here then self:jumpTo(r.ref) else self:openIn(where, r.ref) end
+        end) end }
+    end
+    buttons[#buttons + 1] = { text = _("Close"), callback = function() UIManager:close(viewer) end }
+    viewer = TextViewer:new{
+        title = self:label(r.ref),
+        text = self:reflectionText(r),
+        buttons_table = { buttons },
+        add_default_buttons = false,
+        width = math.floor(Screen:getWidth() * 0.9),
+        height = math.floor(Screen:getHeight() * 0.8),
+    }
+    UIManager:show(viewer)
+end
+
+-- a Bible to open a reflection in: the one it was written in, else any of My Bibles
+function BibleCompanion:bibleOf(r)
+    local bibles = self:bibleInfo()
+    local b = r.bible and bibles[r.bible]
+    if b and b.path and lfs.attributes(b.path, "mode") == "file" then return b end
+    for _k, other in pairs(bibles) do
+        if other.path and lfs.attributes(other.path, "mode") == "file" then return other end
+    end
+end
+
+-- ---------------------------------------------------------------- the list
+
+local function items_for(self, list, reopen)
+    local items = {}
+    for _i, r in ipairs(list) do
+        items[#items + 1] = {
+            text = self:label(r.ref) .. "  ·  " .. oneline(r.note, 70),
+            mandatory = os.date("%d %b", r.updated or r.created),
+            callback = function() self:showReflection(r, reopen) end,
+        }
+    end
+    return items
+end
+
+-- Reflections: search, export, then the books (each a list of its reflections)
+function BibleCompanion:browseReflections(search)
+    local refl = self:reflections()
+    local function reopen() self:browseReflections(search) end
+    local items = {
+        { text = search and T(_("Search: %1"), search) or _("Search…"), callback = function()
+            local input
+            input = InputDialog:new{ title = _("Search reflections"), input = search or "",
+                buttons = { {
+                    { text = _("All"), id = "close", callback = function() UIManager:close(input); self:browseReflections() end },
+                    { text = _("Search"), is_enter_default = true, callback = function()
+                        local q = input:getInputText(); UIManager:close(input); self:browseReflections(q ~= "" and q or nil)
+                    end },
+                } } }
+            UIManager:show(input); input:onShowKeyboard()
+        end },
+        { text = _("Export to Markdown"), callback = function() self:exportReflections() end, separator = true },
+    }
+    local total = 0
+    if search then
+        local found = refl:all(list_dir, search)
+        total = #found
+        for _i, it in ipairs(items_for(self, found, reopen)) do items[#items + 1] = it end
+    else
+        for _i, b in ipairs(refl:books(list_dir)) do
+            total = total + b.count
+            local list = {}
+            for _j, r in ipairs(refl:book(b.code)) do list[#list + 1] = r end
+            table.sort(list, Reflections.bible_order)
+            items[#items + 1] = {
+                text = Books.name(b.code, self:lang()), mandatory = tostring(b.count),
+                sub_item_table = items_for(self, list, reopen),
+            }
+        end
+    end
+    if total == 0 then
+        items[#items + 1] = { text = search and _("Nothing found.") or _("No reflections yet: select a verse and choose “Reflect”."), dim = true }
+    end
+    if self.reflection_menu then UIManager:close(self.reflection_menu) end
+    self.reflection_menu = Menu:new{
+        title = T(_("Reflections (%1)"), total),
+        item_table = items,
+        is_borderless = true, is_popout = false, covers_fullscreen = true,
+        width = Screen:getWidth(), height = Screen:getHeight(),
+        single_line = true,
+        close_callback = function() UIManager:close(self.reflection_menu); self.reflection_menu = nil end,
+    }
+    UIManager:show(self.reflection_menu)
+end
+
+-- all reflections as one Markdown file in the home folder
+function BibleCompanion:exportReflections()
+    local list = self:reflections():all(list_dir)
+    if #list == 0 then return UIManager:show(InfoMessage:new{ text = _("No reflections yet.") }) end
+    local home = G_reader_settings:readSetting("home_dir") or require("datastorage"):getDataDir()
+    local path = home .. "/reflections.md"
+    local f = io.open(path, "w")
+    if not f then return UIManager:show(InfoMessage:new{ text = T(_("Could not write %1."), path) }) end
+    f:write(Reflections.markdown(list, function(ref) return Bible.label(ref, "en") end, function(c) return Books.name(c, "en") end))
+    f:close()
+    UIManager:show(InfoMessage:new{ text = T(_("%1 reflections written to\n%2"), #list, path) })
+end
+
+function BibleCompanion:onBibleCompanionReflections() self:browseReflections(); return true end
+
+end

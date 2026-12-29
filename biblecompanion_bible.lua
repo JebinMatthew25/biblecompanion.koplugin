@@ -1,0 +1,326 @@
+--[[--
+Which verses is a selection from? The core asks each Bible format in formats/.
+
+KOReader gives the HTML around the selection: from the page before it to two
+pages after, with "\1" where the selection starts and "\2" where it ends, plus
+the table-of-contents headings at the selection ("The Gospel According to John",
+"Chapter 3" or "யோவான் 3").
+
+A format (formats/<name>.lua) returns a table:
+
+    name   = "…",                        -- shown in My Bibles
+    marks  = function(html, ctx) …,      -- every verse marker in html, in order:
+             -- { s = first byte, e = byte after the marker, verse = n,
+             --   chapter = n or nil, book = "JHN" or nil }
+             -- (book/chapter may be left out: the core fills them from ctx)
+    skip   = { patterns },               -- optional: elements that are not verse
+                                         -- text (section headings, note marks…)
+    stops  = { strings },                -- optional: where a verse's text must end
+                                         -- (the start of a chapter or book)
+
+The core does the rest: which marker starts and ends the selection, the verse
+texts, and the reference. Plain Lua: tested without KOReader.
+--]]--
+
+local Books = require("biblecompanion_books")
+
+local M = {}
+M.Books = Books
+
+-- ------------------------------------------------------------- helpers for formats
+
+function M.unescape(s)
+    s = s:gsub("&nbsp;", " "):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&quot;", '"'):gsub("&#39;", "'")
+    s = s:gsub("&#x(%x+);", function(h) return M.utf8(tonumber(h, 16)) end)
+    s = s:gsub("&#(%d+);", function(n) return M.utf8(tonumber(n)) end)
+    return (s:gsub("&amp;", "&"))
+end
+
+function M.utf8(n)
+    if n < 128 then return string.char(n) end
+    if n < 2048 then return string.char(192 + math.floor(n / 64), 128 + n % 64) end
+    if n < 65536 then
+        return string.char(224 + math.floor(n / 4096), 128 + math.floor(n / 64) % 64, 128 + n % 64)
+    end
+    return string.char(240 + math.floor(n / 262144), 128 + math.floor(n / 4096) % 64,
+        128 + math.floor(n / 64) % 64, 128 + n % 64)
+end
+
+-- visible text of some HTML: tags gone, entities decoded, spaces collapsed
+function M.text(html)
+    -- block tags separate words; inline tags don't (L<span>ORD</span> is LORD)
+    local s = html:gsub("<(/?)(%a+%d?)[^>]*>", function(_, tag)
+        tag = tag:lower()
+        return (tag == "p" or tag == "div" or tag == "br" or tag == "li" or tag:match("^h%d$")) and " " or ""
+    end)
+    s = M.unescape(s):gsub("[\1\2]", ""):gsub("\194\173", "")
+    s = s:gsub("\194\160", " "):gsub("%s+", " ")
+    return (s:gsub("^ ", ""):gsub(" $", ""))
+end
+
+-- the last match of a pattern in s before position pos: returns the captures
+function M.last_before(s, pattern, pos)
+    local found
+    for a, b, c in s:sub(1, pos - 1):gmatch(pattern) do found = { a, b, c } end
+    if found then return found[1], found[2], found[3] end
+end
+
+-- "யோவான் 3" -> "JHN", 3 ; "Chapter 3" -> nil, 3 ; "The Gospel According to John" -> "JHN", nil
+function M.split_heading(title)
+    title = (title or ""):gsub("%s+$", "")
+    local name, n = title:match("^(.-)%s*(%d+)$")
+    if not name then name = title end
+    return name ~= "" and Books.find(name) or nil, tonumber(n)
+end
+
+-- ------------------------------------------------------------- placing the selection
+
+-- Letters and digits count; spaces, no-break and zero-width spaces, soft hyphens don't.
+-- (KOReader's text and its HTML differ in spaces and line breaks, never in letters.)
+local function counts(ch)
+    if #ch == 1 then return ch:match("[%w%p]") ~= nil end
+    return ch ~= "\194\160" and ch ~= "\194\173" and not ch:match("^\226\128[\139-\143]$")
+end
+
+local function units(text)
+    local n = 0
+    for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        if counts(ch) then n = n + 1 end
+    end
+    return n
+end
+M.units = units
+
+--[[ Put "\1" and "\2" into html where the selection starts and ends.
+     before: the visible text from the start of html to the selection; selected: the
+     selected text. (KOReader gives these separately: one piece of HTML stays whole.) ]]
+function M.mark(html, before, selected)
+    local want1 = units(before or "")
+    local want2 = want1 + units(selected or "")
+    local out, n, i, len = {}, 0, 1, #html
+    local placed1, placed2 = false, false
+    local function place()
+        if not placed1 and n >= want1 then out[#out + 1] = "\1"; placed1 = true end
+        if placed1 and not placed2 and n >= want2 then out[#out + 1] = "\2"; placed2 = true end
+    end
+    while i <= len do
+        local c = html:sub(i, i)
+        if c == "<" then
+            local close = html:find(">", i, true) or len
+            out[#out + 1] = html:sub(i, close)
+            i = close + 1
+        else
+            -- one character: an entity or a UTF-8 character
+            local j
+            if c == "&" then j = html:find(";", i, true) end
+            local ch, raw
+            if j and j - i < 10 then
+                raw = html:sub(i, j)
+                ch = M.unescape(raw)
+            else
+                local b = html:byte(i)
+                local l = b < 128 and 1 or b < 224 and 2 or b < 240 and 3 or 4
+                raw = html:sub(i, i + l - 1)
+                ch = raw
+            end
+            if counts(ch) then place() n = n + 1 end
+            out[#out + 1] = raw
+            i = i + #raw
+        end
+    end
+    place()
+    if not placed1 then out[#out + 1] = "\1" end
+    if not placed2 then out[#out + 1] = "\2" end
+    return table.concat(out)
+end
+
+-- ------------------------------------------------------------- formats
+
+local FORMATS
+function M.formats(dir)
+    if FORMATS then return FORMATS end
+    FORMATS = {}
+    local names = {}
+    local ok, lfs = pcall(require, "libs/libkoreader-lfs")
+    if ok and lfs and dir then
+        for f in lfs.dir(dir) do
+            if f:match("%.lua$") then names[#names + 1] = f:sub(1, -5) end
+        end
+    else
+        local p = io.popen('ls "' .. (dir or "formats") .. '" 2>/dev/null')
+        for f in p:lines() do
+            if f:match("%.lua$") then names[#names + 1] = f:sub(1, -5) end
+        end
+        p:close()
+    end
+    table.sort(names)
+    for _, n in ipairs(names) do
+        local loaded, fmt = pcall(dofile, (dir or "formats") .. "/" .. n .. ".lua")
+        if loaded and type(fmt) == "table" and fmt.marks then
+            fmt.id = n
+            FORMATS[#FORMATS + 1] = fmt
+        end
+    end
+    return FORMATS
+end
+
+-- ctx: { headings = {"The Gospel According to John", "Chapter 3"} } -> adds ctx.book, ctx.chapter
+local function fill_ctx(ctx)
+    ctx = ctx or {}
+    for i = #(ctx.headings or {}), 1, -1 do
+        local book, chapter = M.split_heading(ctx.headings[i])
+        ctx.book = ctx.book or book
+        ctx.chapter = ctx.chapter or chapter
+    end
+    return ctx
+end
+
+local function verse_text(fmt, html, from, to)
+    local piece = html:sub(from, to)
+    for _, p in ipairs(fmt.skip or {}) do piece = piece:gsub(p, " ") end
+    return M.text(piece)
+end
+
+-- Try one format. Returns ref or nil, reason.
+function M.locate_with(fmt, html, ctx)
+    ctx = fill_ctx(ctx)
+    local s1, s2 = html:find("\1", 1, true), html:find("\2", 1, true)
+    if not (s1 and s2) then return nil, "no selection" end
+    local marks = fmt.marks(html, ctx)
+    if not marks or #marks == 0 then return nil, "no verse numbers here" end
+    -- fill book and chapter from earlier marks or the headings
+    local book, chapter = ctx.book, ctx.chapter
+    for _, m in ipairs(marks) do
+        m.book = m.book or book; book = m.book
+        m.chapter = m.chapter or chapter; chapter = m.chapter
+    end
+    local first, last
+    for i, m in ipairs(marks) do
+        if m.s <= s1 then first = i end
+        if m.s < s2 then last = i end
+    end
+    -- ctx.first_inside: with no verse number before the selection (the top of a page
+    -- with a heading), the first verse that starts inside it
+    if not first and ctx.first_inside then
+        for i, m in ipairs(marks) do
+            if m.s > s1 and m.s < s2 then first, last = i, i break end
+        end
+    end
+    if not first then return nil, "the verse number before the selection is too far back" end
+    local a, b = marks[first], marks[last]
+    if not (a.book and a.chapter) then return nil, "could not tell the book and chapter" end
+    if a.book ~= b.book or a.chapter ~= b.chapter then return nil, "select within one chapter" end
+    -- end of each verse: the next marker, or a stop (the next chapter or book)
+    local stops = {}
+    for _, st in ipairs(fmt.stops or {}) do
+        local pos = 1
+        while true do
+            local x = html:find(st, pos, true)
+            if not x then break end
+            stops[#stops + 1] = x
+            pos = x + 1
+        end
+    end
+    table.sort(stops)
+    local verses = {}
+    for i = first, last do
+        local m = marks[i]
+        local stop = marks[i + 1] and marks[i + 1].s or #html + 1
+        for _, x in ipairs(stops) do
+            if x > m.e and x < stop then stop = x break end
+        end
+        -- the last verse in the HTML (the end of a book): it ends with its paragraph
+        if not marks[i + 1] and stop > #html then
+            local p_end = html:find("</p>", m.e, true)
+            if not p_end then return nil, "the selection is too close to the end of what was read" end
+            stop = p_end
+        end
+        verses[#verses + 1] = { v = m.verse, text = verse_text(fmt, html, m.e, stop - 1) }
+    end
+    return { book = a.book, chapter = a.chapter, from = a.verse, to = b.verse, verses = verses, format = fmt.id }
+end
+
+--[[ Which verses is the selection from? html with "\1"/"\2" marks, ctx headings.
+     prefer: the id of the format that worked for this Bible before.
+     Returns ref { book, chapter, from, to, verses, format } or nil, reason. --]]
+function M.locate(html, ctx, formats, prefer)
+    formats = formats or M.formats()
+    local order = {}
+    for _, f in ipairs(formats) do if f.id == prefer then table.insert(order, 1, f) else order[#order + 1] = f end end
+    local reason
+    for _, f in ipairs(order) do
+        local ref, why = M.locate_with(f, html, ctx and { headings = ctx.headings, first_inside = ctx.first_inside } or nil)
+        if ref then return ref end
+        -- the reason that matters is from a format that recognised the verse numbers
+        if why ~= "no verse numbers here" or not reason then reason = why end
+    end
+    return nil, reason or "no Bible format matched"
+end
+
+-- ------------------------------------------------------------- finding a verse
+
+--[[ Where a reference's chapter is in a Bible's table of contents.
+     entries: { {title =, depth =, xpointer =}, ... } in order (KOReader's ToC).
+     Returns start, stop: the xpointer of the chapter's entry (or of the book's, when
+     the contents have no chapters) and of the entry after it (nil at the end), or
+     nil when the book is not in the contents. ]]
+function M.toc_target(entries, ref)
+    local current, book_i, chapter_i
+    for i, e in ipairs(entries) do
+        local book, chapter = M.split_heading(e.title or "")
+        if book then current = book end
+        if (book or current) == ref.book then
+            if book == ref.book and not chapter and not book_i then book_i = i end
+            if chapter == ref.chapter and not chapter_i then chapter_i = i end
+        end
+    end
+    local i = chapter_i or book_i
+    if not i then return nil end
+    local depth = entries[i].depth or 1
+    for j = i + 1, #entries do
+        local e = entries[j]
+        if (e.depth or 1) <= depth then
+            -- with only a book entry, stop at the next book, not at a sub-entry
+            if chapter_i or M.split_heading(e.title or "") ~= ref.book then
+                return entries[i].xpointer, e.xpointer
+            end
+        end
+    end
+    return entries[i].xpointer, nil
+end
+
+-- Reasons that more HTML before the selection could fix (the chapter heading or the
+-- verse number is further back)
+local NEED_MORE = {
+    ["could not tell the book and chapter"] = true,
+    ["the verse number before the selection is too far back"] = true,
+}
+function M.wants_more(reason) return NEED_MORE[reason] == true end
+
+-- Lua value -> Lua source (for the My Bibles file)
+function M.serialize(v)
+    local t = type(v)
+    if t == "string" then return string.format("%q", v) end
+    if t ~= "table" then return tostring(v) end
+    local keys = {}
+    for k in pairs(v) do keys[#keys + 1] = k end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    local out = {}
+    for _, k in ipairs(keys) do out[#out + 1] = "[" .. M.serialize(k) .. "]=" .. M.serialize(v[k]) end
+    return "{" .. table.concat(out, ",") .. "}"
+end
+
+-- "யோவான் 3:16" / "John 3:16-18"
+function M.label(ref, lang)
+    local s = Books.name(ref.book, lang) .. " " .. ref.chapter .. ":" .. ref.from
+    if ref.to and ref.to ~= ref.from then s = s .. "-" .. ref.to end
+    return s
+end
+
+-- "ta" if the text is mostly Tamil, else "en"
+function M.lang_of(text)
+    local ta = select(2, (text or ""):gsub("\224\174", "")) + select(2, (text or ""):gsub("\224\175", ""))
+    return ta > 10 and "ta" or "en"
+end
+
+return M

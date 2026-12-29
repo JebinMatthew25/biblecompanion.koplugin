@@ -1,0 +1,195 @@
+--[[ Bible Companion tests. Needs LuaJIT, and unzip for the Bible tests.
+
+    luajit tests/run.lua [ta=bsi.epub] [tachapters=...] [kjv=pg10.epub] [nkjv=nkjv.epub]
+
+1. Bibles: the book table, and with real EPUBs selections are traced back to their
+   verses by each format (with the verse text), and verses are found in the contents.
+2. Reflections: adding, finding by verse, editing, search, Markdown.
+--]]
+
+local here = arg[0]:match("^(.*)/tests/[^/]*$") or "."
+package.path = here .. "/?.lua;" .. package.path
+local failures, checks = 0, 0
+local function check(ok, ...)
+    checks = checks + 1
+    if not ok then failures = failures + 1; print("FAIL", ...) end
+end
+
+-- 1. Bibles -------------------------------------------------------------
+-- luajit tests/run.lua ta=<BSI Tamil epub> kjv=<Gutenberg KJV epub> nkjv=<NKJV epub>
+local Bible = require("biblecompanion_bible")
+local Books = require("biblecompanion_books")
+local formats = Bible.formats(here .. "/formats")
+check(#formats == 3, "formats loaded", #formats)
+check(Books.find("யோவான்") == "JHN" and Books.find("The First Epistle General of John") == "1JN"
+    and Books.find("The Revelation of Saint John the Divine") == "REV" and Books.find("II Kings") == "2KI", "book names")
+
+local epubs = {}
+for _, a in ipairs(arg) do
+    local k, v = a:match("^(%w+)=(.+)$")
+    if k then epubs[k] = v end
+end
+local function unzip(epub, pattern)
+    local list = io.popen("unzip -Z1 '" .. epub .. "' 2>/dev/null")
+    local out = {}
+    for name in list:lines() do
+        if name:match("%.x?html?$") then
+            local f = io.popen("unzip -p '" .. epub .. "' '" .. name .. "'")
+            local s = f:read("*a"); f:close()
+            if s:find(pattern, 1, true) then out[#out + 1] = s end
+        end
+    end
+    list:close()
+    return out
+end
+-- the HTML around `phrase` (as KOReader would give it: a few pages), with the selection marked
+local VERSE_HINT = { 'id="v%d', "%d+:%d+ ", "<b[^>]*>%d+%." }
+local function around(epub, phrase, phrase_end, before, after, near)
+    -- the occurrence that sits among verses (not in notes or commentary), after `near` if given
+    local html, a
+    for _, h in ipairs(unzip(epub, near or phrase)) do
+        local pos = near and (h:find(near, 1, true) or 1) or 1
+        while true do
+            local x = h:find(phrase, pos, true)
+            if not x then break end
+            local ctx = h:sub(math.max(1, x - 1500), x)
+            for _, hint in ipairs(VERSE_HINT) do
+                if ctx:find(hint) then html, a = h, x break end
+            end
+            if html then break end
+            pos = x + 1
+        end
+        if html then break end
+    end
+    if not html then return nil end
+    local b = phrase_end and html:find(phrase_end, a, true) or a
+    local b_end = b + #(phrase_end or phrase)
+    local from = math.max(1, a - (before or 6000))
+    return html:sub(from, a - 1) .. "\1" .. html:sub(a, b_end - 1) .. "\2" .. html:sub(b_end, b_end + (after or 12000))
+end
+local function case(name, epub, phrase, phrase_end, headings, want_label, want_text, opts)
+    if not epub then return end
+    local html = around(epub, phrase, phrase_end, opts and opts.before, opts and opts.after, opts and opts.near)
+    if not html then check(false, name, "phrase not found in the EPUB") return end
+    local ref, err = Bible.locate(html, { headings = headings }, formats)
+    local got = ref and Bible.label(ref, opts and opts.lang or "en") or ("nil: " .. tostring(err))
+    check(got == want_label, name, got)
+    if ref and want_text then
+        local text = ref.verses[1].text
+        check(text:sub(1, #want_text) == want_text, name .. " (text)", text:sub(1, 120))
+    end
+    return ref
+end
+
+-- the table of contents of an EPUB (toc.ncx) as KOReader lists it: title, depth, and
+-- the entry's position (here its number) as xpointer
+local function toc_of(epub)
+    local list = io.popen("unzip -Z1 '" .. epub .. "'")
+    local ncx
+    for name in list:lines() do if name:match("%.ncx$") then ncx = name end end
+    list:close()
+    local f = io.popen("unzip -p '" .. epub .. "' '" .. ncx .. "'"); local x = f:read("*a"); f:close()
+    local entries, depth = {}, 0
+    for tag, rest in x:gmatch("<(/?navPoint)([^>]*)>") do
+        if tag == "navPoint" then depth = depth + 1; entries[#entries + 1] = { depth = depth, pending = true }
+        else depth = depth - 1 end
+    end
+    local i = 0
+    for label in x:gmatch("<navLabel>%s*<text>(.-)</text>") do
+        i = i + 1
+        if entries[i] then entries[i].title = Bible.unescape(label); entries[i].xpointer = i end
+    end
+    return entries
+end
+local function toc_case(name, epub, ref, want_title, want_next_title)
+    if not epub then return end
+    local entries = toc_of(epub)
+    local start, stop = Bible.toc_target(entries, ref)
+    local got = start and entries[start].title or "nil"
+    local got_next = stop and entries[stop].title or "end"
+    check(got == want_title and (not want_next_title or got_next == want_next_title), name, got, "->", got_next)
+end
+if epubs.tachapters then
+    toc_case("contents, Tamil: John 3", epubs.tachapters, { book = "JHN", chapter = 3, from = 16 }, "யோவான் 3", "யோவான் 4")
+    toc_case("contents, Tamil: 1 John 4", epubs.tachapters, { book = "1JN", chapter = 4, from = 8 }, "1 யோவான் 4", "1 யோவான் 5")
+    toc_case("contents, Tamil: Revelation 22", epubs.tachapters, { book = "REV", chapter = 22, from = 21 }, "வெளிப்படுத்தின விசேஷம் 22", "end")
+end
+if epubs.kjv then
+    toc_case("contents, KJV (books only): John", epubs.kjv, { book = "JHN", chapter = 3, from = 16 }, "The Gospel According to Saint John", "The Acts of the Apostles")
+    toc_case("contents, KJV: Psalms", epubs.kjv, { book = "PSA", chapter = 23, from = 1 }, "The Book of Psalms", "The Proverbs")
+end
+if epubs.nkjv then
+    toc_case("contents, NKJV: John 3", epubs.nkjv, { book = "JHN", chapter = 3, from = 16 }, "Chapter 3", "Chapter 4")
+    toc_case("contents, NKJV: Psalm 23", epubs.nkjv, { book = "PSA", chapter = 23, from = 1 }, "PSALM 23", "PSALM 24")
+    toc_case("contents, NKJV: 3 John 1", epubs.nkjv, { book = "3JN", chapter = 1, from = 4 }, "Chapter 1")
+end
+
+if epubs.ta then
+    case("Tamil: part of John 3:16", epubs.ta, "ஒரேபேறான குமாரனை", nil, { "யோவான் 3" },
+        "யோவான் 3:16", "தேவன், தம்முடைய ஒரேபேறான குமாரனை", { lang = "ta" })
+    case("Tamil: across 3:15-16", epubs.ta, "நித்தியஜீவனை அடையும்படிக்கு, உயர்த்தப்படவேண்டும்", "ஒரேபேறான",
+        { "யோவான் 3" }, "யோவான் 3:15-16", nil, { lang = "ta" })
+    case("Tamil: Psalm 23:1", epubs.ta, "கர்த்தர் என் மேய்ப்பராயிருக்கிறார்", nil, { "சங்கீதம் 23" },
+        "சங்கீதம் 23:1", "கர்த்தர் என் மேய்ப்பராயிருக்கிறார்", { lang = "ta" })
+    case("Tamil: Genesis 1:1, no heading given", epubs.ta, "ஆதியிலே தேவன்", nil, {},
+        "ஆதியாகமம் 1:1", "ஆதியிலே தேவன் வானத்தையும்", { lang = "ta" })
+end
+if epubs.kjv then
+    case("KJV: John 3:16", epubs.kjv, "loved the world, that he gave", nil, { "The Gospel According to Saint John" }, "John 3:16",
+        "For God so loved the world, that he gave his only begotten Son")
+    case("KJV: across 3:16-17", epubs.kjv, "loved the world, that he gave", "condemn the world", { "The Gospel According to Saint John" }, "John 3:16-17")
+    case("KJV: Psalm 23:1", epubs.kjv, "The LORD is my shepherd", nil, { "The Book of Psalms" }, "Psalms 23:1",
+        "The LORD is my shepherd; I shall not want.")
+    case("KJV: 1 John 4:8", epubs.kjv, "He that loveth not knoweth not God", nil, { "The First Epistle General of John" }, "1 John 4:8")
+    case("KJV: Genesis 1:1, book heading in the HTML", epubs.kjv, "In the beginning God created", nil, {}, "Genesis 1:1",
+        "In the beginning God created the heaven and the earth.")
+    case("KJV: Revelation 22:21 (last verse)", epubs.kjv, "The grace of our Lord Jesus Christ be with you all. Amen.", nil, { "The Revelation of Saint John the Divine" },
+        "Revelation 22:21", "The grace of our Lord Jesus Christ be with you all. Amen.", { near = "22:21 The grace" })
+end
+if epubs.nkjv then
+    case("NKJV: John 3:16", epubs.nkjv, "For God so loved the world", nil, { "The Gospel According to John", "Chapter 3" },
+        "John 3:16", "For God so loved the world that He gave His only begotten Son, that whoever believes in Him should not perish but have everlasting life.")
+    case("NKJV: across 3:16-17", epubs.nkjv, "For God so loved the world", "did not send His Son", { "The Gospel According to John", "Chapter 3" }, "John 3:16-17")
+    case("NKJV: Psalm 23, second line of verse 1", epubs.nkjv, " I shall not ", nil, { "The Book of Psalms", "PSALM 23" }, "Psalms 23:1",
+        "The LORD is my shepherd; I shall not want.", { near = 'id="v19023001"' })
+    case("NKJV: Genesis 1:1", epubs.nkjv, "God created the heavens", nil, { "The First Book of Moses Called Genesis", "Chapter 1" }, "Genesis 1:1",
+        "In the beginning God created the heavens and the earth.", { near = 'id="v01001001"' })
+    case("NKJV: Revelation 22:21 (last verse)", epubs.nkjv, "The grace of our Lord", nil, {}, "Revelation 22:21", nil,
+        { near = 'id="v66022021"' })
+end
+
+-- 2. Reflections ---------------------------------------------------------
+do
+    local R = require("biblecompanion_reflections")
+    local dir = os.tmpname(); os.remove(dir)
+    local t = 1000
+    local refl = R.open(dir, { clock = function() t = t + 60; return t end })
+    local ls = function(d)
+        local names, p = {}, io.popen('ls "' .. d .. '" 2>/dev/null')
+        for f in p:lines() do names[#names + 1] = f end
+        p:close()
+        return names
+    end
+    local a = refl:add{ ref = { book = "JHN", chapter = 3, from = 16, to = 16 }, quote = "God so loved", note = "Love first.", bible = "kjv.epub" }
+    refl:add{ ref = { book = "JHN", chapter = 3, from = 14, to = 17 }, quote = "lifted up", note = "The serpent in the wilderness", bible = "nkjv.epub" }
+    refl:add{ ref = { book = "GEN", chapter = 1, from = 1, to = 1 }, quote = "ஆதியிலே", note = "Beginnings", bible = "tamil.epub" }
+    check(#refl:forRef({ book = "JHN", chapter = 3, from = 16, to = 16 }) == 2, "both reflections on John 3:16 (a passage too)")
+    check(#refl:forRef({ book = "JHN", chapter = 3, from = 18, to = 18 }) == 0, "none on 3:18")
+    check(io.open(dir .. "/JHN.lua") and io.open(dir .. "/GEN.lua"), "a file per book")
+    refl:update(a.id, "Love first. Then life.")
+    local again = R.open(dir)
+    check(again:get(a.id).note == "Love first. Then life." and again:get(a.id).updated > again:get(a.id).created, "edit, saved")
+    local books = again:books(ls)
+    check(#books == 2 and books[1].code == "GEN" and books[2].count == 2, "books in Bible order with counts")
+    check(#again:all(ls, "serpent") == 1 and #again:all(ls, "ஆதி") == 1 and #again:all(ls) == 3, "search notes and quotes")
+    local md = R.markdown(again:all(ls), function(r) return Bible.label(r, "en") end, function(c) return Books.name(c, "en") end)
+    check(md:find("## Genesis", 1, true) and md:find("### John 3:14%-17") and md:find("> God so loved", 1, true)
+        and md:find("## Genesis", 1, true) < md:find("## John", 1, true), "Markdown")
+    check(again:remove(a.id) and #R.open(dir):book("JHN") == 1, "remove")
+    again:remove(again:all(ls, "Beginnings")[1].id)
+    check(not io.open(dir .. "/GEN.lua"), "an empty book's file goes")
+    os.execute("rm -rf '" .. dir .. "'")
+end
+
+print(string.format("%d checks, %s", checks, failures == 0 and "all passed" or (failures .. " failed")))
+os.exit(failures == 0 and 0 or 1)

@@ -1,0 +1,49 @@
+# Bible Companion for KOReader
+
+Your Bibles side by side: open a verse in another Bible, write reflections on verses,
+and, with the [Flashcards](../flashcards-koreader) plugin, learn verses by heart.
+
+## What it does
+
+- **My Bibles:** a Bible is noticed when you read a page of it (Menu → Tools → Bible
+  Companion lists them).
+- **The same verse in another Bible:** select a verse → **Open in another Bible**, or
+  the gesture *Bible: this verse in another Bible* for the verse at the top of the page.
+- **Reflections:** select part of a verse → **Reflect**, and write.
+  - They are kept by verse (John 3:16), so they show in every Bible.
+  - Selecting a verse you have reflected on shows those reflections first.
+  - Menu → Bible Companion → Reflections (or the gesture *Bible: reflections*):
+    by book, newest first, with search, and **Export to Markdown**
+    (`reflections.md` in your home folder).
+- **Verse cards** (with Flashcards): **Add to flashcards** on a verse makes a card with
+  the reference on the front and the verse on the back. A passage can be one card or
+  one per verse. A card's menu offers **Open in …** and its verse's **Reflections**;
+  "Save + memorise" when writing a reflection also makes the card.
+
+## Any Bible
+
+A Bible is recognised by the way it marks its verses. Each style is one file in
+`formats/` (see [formats/README.md](formats/README.md)):
+
+| File | Verses look like | For example |
+|---|---|---|
+| `verse_ids.lua` | elements with ids like `v43003016` | NKJV and many publisher EPUBs |
+| `chapter_verse.lua` | `3:16 For God…` | Project Gutenberg KJV |
+| `numbered_paragraphs.lua` | `16. தேவன்…` with chapters as headings | BSI Tamil |
+
+To support another Bible, add one file there.
+
+## Data
+
+`koreader/settings/biblecompanion/`:
+- `bibles.lua`: My Bibles;
+- `reflections/<BOOK>.lua`: one file per Bible book (JHN.lua, PSA.lua, …).
+
+Nothing of a Bible's text is stored, except the words you quote in a reflection and the
+verses on your cards.
+
+## Tests
+
+    luajit tests/run.lua [ta=bsi.epub] [tachapters=…] [kjv=pg10.epub] [nkjv=nkjv.epub]
+
+MIT licence.
