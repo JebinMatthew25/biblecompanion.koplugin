@@ -45,6 +45,16 @@ function BibleCompanion:init()
     self.ui.menu:registerToMainMenu(self)
     if self.ui.rolling then self:initMarks() end
     if self.ui.highlight then
+        -- a reference written in the selection, in any book: "Go to John 3:16"
+        self.ui.highlight:addToHighlightDialog("11_go_to_reference", function(this)
+            local text = this.selected_text and this.selected_text.text
+            local ref = Bible.parse_ref(text)
+            return {
+                text = ref and T(_("Go to %1"), Bible.label(ref, Bible.lang_of(text))) or "",
+                show_in_highlight_dialog_func = function() return ref ~= nil and next((self:bibleInfo())) ~= nil end,
+                callback = function() this:onClose(); if this.clear then this:clear() end; self:showInBible(ref) end,
+            }
+        end)
         self.ui.highlight:addToHighlightDialog("13_reflect", function(this)
             return {
                 text = _("Reflect"),
@@ -233,7 +243,7 @@ end
 function BibleCompanion:chooseBible(ref)
     local others = self:otherBibles()
     if #others == 0 then
-        UIManager:show(InfoMessage:new{ text = _("Open your other Bibles once, so Verse cards knows them.") })
+        UIManager:show(InfoMessage:new{ text = _("Open your Bibles once, so Bible Companion knows them.") })
         return
     end
     if #others == 1 then return self:openIn(others[1], ref) end
@@ -245,6 +255,16 @@ function BibleCompanion:chooseBible(ref)
     buttons[#buttons + 1] = { { text = _("Cancel"), callback = function() UIManager:close(dialog) end } }
     dialog = ButtonDialog:new{ title = T(_("%1 in…"), Bible.label(ref, "en")), buttons = buttons }
     UIManager:show(dialog)
+end
+
+-- go to ref: in the open Bible itself (Back returns), else in one of My Bibles
+function BibleCompanion:showInBible(ref)
+    local bibles, key = self:bibleInfo()
+    if key and bibles[key] then
+        if self.ui.link then self.ui.link:addCurrentLocationToStack() end
+        return self:jumpTo(ref)
+    end
+    self:chooseBible(ref)
 end
 
 -- open another Bible at ref
@@ -296,7 +316,10 @@ function BibleCompanion:findVerse(ref)
             local before_stop = not stop or doc:compareXPointers(hit.start, stop) > 0
             local after_start = doc:compareXPointers(start, hit.start) >= 0
             local prev = doc:getPrevVisibleChar(hit.start)
-            local after_digit = prev and (doc:getTextFromXPointers(prev, hit.start) or ""):match("%d%s*$")
+            -- "11." is not verse 1; but a number that starts its own text (after a heading
+            -- like "Psalm 23") is a verse number
+            local after_digit = prev and not hit.start:match("%.0$")
+                and (doc:getTextFromXPointers(prev, hit.start) or ""):match("%d%s*$")
             if before_stop and after_start and not after_digit then xp = hit.start break end
         end
     end

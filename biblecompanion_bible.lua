@@ -297,6 +297,33 @@ local NEED_MORE = {
 }
 function M.wants_more(reason) return NEED_MORE[reason] == true end
 
+-- The first Bible reference written in some text: "John 3:16", "1 Cor. 13:4–7",
+-- "Ps 23" (a chapter), "யோவான் 3:16". The book is the longest run of up to four words
+-- before a number that names a book exactly. ref or nil.
+function M.parse_ref(text)
+    text = (text or ""):gsub("\226\128[\147\148]", "-")
+    for p in text:gmatch("()%d+") do
+        local prev = p > 1 and text:sub(p - 1, p - 1) or " "
+        if not prev:match("[%d:%.]") then
+            local words = {}
+            for w in text:sub(1, p - 1):gmatch("%S+") do words[#words + 1] = w end
+            for k = math.min(4, #words), 1, -1 do
+                local name = table.concat(words, " ", #words - k + 1):gsub("^[%(%[\"'\226\128\156\152]+", "")
+                local book = Books.exact(name)
+                if book then
+                    local rest = text:sub(p)
+                    local c, v, v2 = rest:match("^(%d+)%s*[:%.]%s*(%d+)%s*%-%s*(%d+)")
+                    if not c then c, v = rest:match("^(%d+)%s*[:%.]%s*(%d+)") end
+                    c = c or rest:match("^%d+")
+                    local whole = v == nil -- "Psalm 23": the chapter, from its first verse
+                    v = tonumber(v) or 1
+                    return { book = book, chapter = tonumber(c), from = v, to = math.max(v, tonumber(v2) or v), whole = whole or nil }
+                end
+            end
+        end
+    end
+end
+
 -- Lua value -> Lua source (for the My Bibles file)
 function M.serialize(v)
     local t = type(v)
@@ -312,6 +339,7 @@ end
 
 -- "யோவான் 3:16" / "John 3:16-18"
 function M.label(ref, lang)
+    if ref.whole then return Books.name(ref.book, lang) .. " " .. ref.chapter end
     local s = Books.name(ref.book, lang) .. " " .. ref.chapter .. ":" .. ref.from
     if ref.to and ref.to ~= ref.from then s = s .. "-" .. ref.to end
     return s

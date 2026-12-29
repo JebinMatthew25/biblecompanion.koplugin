@@ -124,6 +124,9 @@ end
 
 --[[ The code for a book name, an abbreviation, or a long title such as
      "The Second Book of Moses: Called Exodus". nil if unknown. --]]
+-- a book by its exact name or abbreviation only ("1 Cor", "Ps", "யோவான்")
+function M.exact(name) return exact[norm(name)] end
+
 function M.find(name)
     local n = norm(name)
     if n == "" then return nil end

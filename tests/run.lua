@@ -158,6 +158,27 @@ if epubs.nkjv then
         { near = 'id="v66022021"' })
 end
 
+-- references written in text
+do
+    local function r(t) local x = Bible.parse_ref(t); return x and (x.book .. " " .. x.chapter .. ":" .. x.from .. "-" .. x.to) or "nil" end
+    local cases = {
+        { "John 3:16", "JHN 3:16-16" },
+        { "as Paul writes in 1 Cor. 13:4–7, love is patient", "1CO 13:4-7" },
+        { "(Rom 8:28)", "ROM 8:28-28" },
+        { "read Psalm 23 tonight", "PSA 23:1-1" },
+        { "1 John 4:8", "1JN 4:8-8" },
+        { "Jn 3.16", "JHN 3:16-16" },
+        { "Song of Solomon 2:4", "SNG 2:4-4" },
+        { "யோவான் 3:16", "JHN 3:16-16" },
+        { "1 யோவான் 4:8-10", "1JN 4:8-10" },
+        { "In 2020 we met 3 people", "nil" },
+        { "Revelation 22:21", "REV 22:21-21" },
+    }
+    local bad = {}
+    for _, c in ipairs(cases) do if r(c[1]) ~= c[2] then bad[#bad + 1] = c[1] .. " -> " .. r(c[1]) end end
+    check(#bad == 0, "references in text:", table.concat(bad, " | "))
+end
+
 -- 2. Reflections ---------------------------------------------------------
 do
     local R = require("biblecompanion_reflections")

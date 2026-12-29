@@ -9,6 +9,9 @@ and, with the [Flashcards](../flashcards-koreader) plugin, learn verses by heart
   Companion lists them).
 - **The same verse in another Bible:** select a verse → **Open in another Bible**, or
   the gesture *Bible: this verse in another Bible* for the verse at the top of the page.
+- **References in any book:** select a reference in any book or note, like
+  "1 Cor. 13:4–7", "Ps 23" or "யோவான் 3:16", then tap **Go to …**. It opens one of your
+  Bibles there. Inside a Bible it follows the reference in that Bible, and Back returns.
 - **Reflections:** select part of a verse → **Reflect**, and write.
   - They are kept by verse (John 3:16), so they show in every Bible.
   - A thin bar in the margin marks each verse you have reflected on, in every Bible;
