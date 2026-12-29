@@ -158,6 +158,36 @@ if epubs.nkjv then
         { near = 'id="v66022021"' })
 end
 
+-- reading verses straight from a Bible's file (the preview)
+do
+    local fmt_of = { kjv = "chapter_verse", nkjv = "verse_ids", ta = "numbered_paragraphs", tachapters = "numbered_paragraphs" }
+    local want = {
+        kjv = { "Charity suffereth long", "The LORD is my shepherd", "In the beginning God created the heaven" },
+        nkjv = { "Love suffers long", "The LORD is my shepherd", "In the beginning God created the heavens" },
+        tachapters = { "அன்பு நீடிய சாந்தமும்", "கர்த்தர் என் மேய்ப்பராயிருக்கிறார்", "ஆதியிலே தேவன்" },
+    }
+    local refs = { { book = "1CO", chapter = 13, from = 4, to = 7 }, { book = "PSA", chapter = 23, from = 1, to = 1, whole = true },
+        { book = "GEN", chapter = 1, from = 1, to = 1 } }
+    for key, texts in pairs(want) do
+        local epub = epubs[key]
+        if epub then
+            local function read(p)
+                local h = io.popen("unzip -p '" .. epub .. "' '" .. p:gsub("'", "") .. "' 2>/dev/null"); local t = h:read("*a"); h:close()
+                return t ~= "" and t or nil
+            end
+            local fmt
+            for _, f in ipairs(formats) do if f.id == fmt_of[key] then fmt = f end end
+            local toc = Bible.epub_toc(read)
+            for i, ref in ipairs(refs) do
+                local r, why = Bible.read_passage(read, toc, fmt, ref)
+                local n = r and #r.verses or 0
+                local expect = ref.whole and 6 or (ref.to - ref.from + 1)
+                check(r and n == expect and r.verses[1].text:find(texts[i], 1, true), "read from the file:", key, Bible.label(ref, "en"), n, why)
+            end
+        end
+    end
+end
+
 -- references written in text
 do
     local function r(t) local x = Bible.parse_ref(t); return x and (x.book .. " " .. x.chapter .. ":" .. x.from .. "-" .. x.to) or "nil" end

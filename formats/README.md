@@ -1,6 +1,6 @@
 # Bible formats
 
-Each file here teaches Verse Cards one way a Bible EPUB marks its verses. Verse Cards
+Each file here teaches Bible Companion one way a Bible EPUB marks its verses. It
 tries them all on a selection and remembers which one works for each Bible.
 
 To support another Bible, add one file. It returns a table:
@@ -43,6 +43,9 @@ return {
     search = function(ref) return ref.chapter .. ":" .. ref.from .. " " end,
 }
 ```
+
+`marks` is also used on a whole chapter's file to show a passage in a popup (from a
+reference in any book), so it should not depend on a selection being there.
 
 The core does the rest: which markers start and end the selection, the verse texts, the
 reference, and reading further back when the chapter heading is out of reach.

@@ -257,6 +257,86 @@ function M.locate(html, ctx, formats, prefer)
     return nil, reason or "no Bible format matched"
 end
 
+-- ------------------------------------------------------------- reading a Bible file
+
+-- "OEBPS/text/../x.html" -> "OEBPS/x.html"
+local function join(dir, href)
+    local parts = {}
+    href = href:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)
+    for p in (dir .. href):gmatch("[^/]+") do
+        if p == ".." then parts[#parts] = nil elseif p ~= "." then parts[#parts + 1] = p end
+    end
+    return table.concat(parts, "/")
+end
+
+--[[ The table of contents of an EPUB (its nav, else toc.ncx), as KOReader lists it:
+     { { title, depth, xpointer = "OEBPS/x.html#frag" }, … }. read(path) -> the text of
+     a file in the EPUB, or nil. --]]
+function M.epub_toc(read)
+    local opf_path = (read("META-INF/container.xml") or ""):match('full%-path="([^"]+)"')
+    local opf = opf_path and read(opf_path)
+    if not opf then return nil end
+    local nav, ncx
+    for item in opf:gmatch("<item%s[^>]*>") do
+        local href = item:match('href="([^"]+)"')
+        if item:find('properties="[^"]*nav') then nav = href
+        elseif item:find("application/x%-dtbncx%+xml", 1) then ncx = href end
+    end
+    local file = join(opf_path:match("^(.*/)") or "", nav or ncx or "")
+    local text = read(file)
+    if not text then return nil end
+    local dir, entries, depth, label = file:match("^(.*/)") or "", {}, 0, nil
+    for pos, close, tag, attrs, after in text:gmatch("()<(/?)([%w:]+)([^>]*)>()") do
+        tag = tag:lower()
+        if tag == (nav and "ol" or "navpoint") then
+            depth = depth + (close == "/" and -1 or 1)
+        elseif nav and tag == "a" and close == "" then
+            entries[#entries + 1] = { title = M.text(text:match("^(.-)</a>", after) or ""), depth = depth,
+                xpointer = join(dir, attrs:match('href="([^"]+)"') or "") }
+        elseif not nav and tag == "text" and close == "" then
+            label = M.text(text:match("^(.-)</text>", after) or "")
+        elseif not nav and tag == "content" then
+            entries[#entries + 1] = { title = label or "", depth = depth, xpointer = join(dir, attrs:match('src="([^"]+)"') or "") }
+        end
+    end
+    return entries
+end
+
+-- The verses of ref in html (a chapter or book): ref with its verses, or nil, reason
+function M.passage(fmt, html, ref)
+    local marks = fmt.marks(html, {}) or {}
+    local a, b, after
+    for i, m in ipairs(marks) do
+        if m.chapter == nil or m.chapter == ref.chapter then
+            if not a and m.verse == ref.from then a = m end
+            if a and (m.verse == ref.to or ref.whole) then b, after = m, marks[i + 1] end
+            if b and m.verse == ref.to and not ref.whole then break end
+        elseif b then break end
+    end
+    if not (a and b) then return nil, "verse not found" end
+    -- "selected": from the first verse's start to the last verse's end
+    local z = after and after.s or b.e
+    html = html:sub(1, a.e - 1) .. "\1" .. html:sub(a.e, z - 1) .. "\2" .. html:sub(z)
+    return M.locate_with(fmt, html, { headings = { Books.name(ref.book, "en") .. " " .. ref.chapter } })
+end
+
+-- ref's verses read straight from a Bible's EPUB (read as for epub_toc; toc: its
+-- epub_toc, to reuse); nil, reason when not found
+function M.read_passage(read, toc, fmt, ref)
+    if not toc then return nil, "no table of contents" end
+    local start, stop = M.toc_target(toc, ref)
+    if not start then return nil, "not in the table of contents" end
+    local file, frag = start:match("^([^#]*)#?(.*)$")
+    local html = read(file)
+    if not html then return nil, "file missing" end
+    -- from the chapter's entry to the next one (when in the same file)
+    local function at(id) local i = id ~= "" and html:find('id="' .. id .. '"', 1, true); return i and html:sub(1, i):match(".*()<") end
+    local from = at(frag) or 1
+    local stop_file, stop_frag = (stop or ""):match("^([^#]*)#?(.*)$")
+    local to = (stop_file == file and at(stop_frag)) or #html + 1
+    return M.passage(fmt, html:sub(from, to - 1), ref)
+end
+
 -- ------------------------------------------------------------- finding a verse
 
 --[[ Where a reference's chapter is in a Bible's table of contents.

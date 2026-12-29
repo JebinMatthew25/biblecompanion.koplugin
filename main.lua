@@ -26,6 +26,9 @@ local util = require("util")
 local _ = require("gettext")
 local T = require("ffi/util").template
 
+local Archiver = require("ffi/archiver")
+local Screen = require("device").screen
+local TextViewer = require("ui/widget/textviewer")
 local Bible = require("biblecompanion_bible")
 
 local BibleCompanion = WidgetContainer:extend{
@@ -50,9 +53,9 @@ function BibleCompanion:init()
             local text = this.selected_text and this.selected_text.text
             local ref = Bible.parse_ref(text)
             return {
-                text = ref and T(_("Go to %1"), Bible.label(ref, Bible.lang_of(text))) or "",
+                text = ref and T(_("Show %1"), Bible.label(ref, Bible.lang_of(text))) or "",
                 show_in_highlight_dialog_func = function() return ref ~= nil and next((self:bibleInfo())) ~= nil end,
-                callback = function() this:onClose(); if this.clear then this:clear() end; self:showInBible(ref) end,
+                callback = function() this:onClose(); if this.clear then this:clear() end; self:preview(ref) end,
             }
         end)
         self.ui.highlight:addToHighlightDialog("13_reflect", function(this)
@@ -257,14 +260,81 @@ function BibleCompanion:chooseBible(ref)
     UIManager:show(dialog)
 end
 
--- go to ref: in the open Bible itself (Back returns), else in one of My Bibles
-function BibleCompanion:showInBible(ref)
+-- ---------------------------------------------------------------- the preview
+
+-- My Bibles whose files are there, the open one first
+function BibleCompanion:availableBibles()
     local bibles, key = self:bibleInfo()
-    if key and bibles[key] then
-        if self.ui.link then self.ui.link:addCurrentLocationToStack() end
-        return self:jumpTo(ref)
+    local out = {}
+    for k, b in pairs(bibles) do
+        if b.path and lfs.attributes(b.path, "mode") == "file" then
+            out[#out + 1] = { key = k, title = b.title or k, path = b.path, format = b.format, lang = b.lang }
+        end
     end
-    self:chooseBible(ref)
+    table.sort(out, function(a, b) return (a.key == key) or (b.key ~= key and a.title < b.title) end)
+    return out
+end
+
+-- ref's verses read from a Bible's file, without opening it
+function BibleCompanion:readPassage(bible, ref)
+    local fmt
+    for _i, f in ipairs(Bible.formats(self:formatsDir())) do if f.id == bible.format then fmt = f end end
+    local arc = Archiver.Reader:new()
+    if not (fmt and arc:open(bible.path)) then return nil end
+    for _entry in arc:iterate() do end -- (the reader learns the file names by walking them)
+    local function read(p) return arc:extractToMemory(p) end
+    self.tocs = self.tocs or {}
+    if self.tocs[bible.path] == nil then self.tocs[bible.path] = Bible.epub_toc(read) or false end
+    local ok, r = pcall(Bible.read_passage, read, self.tocs[bible.path] or nil, fmt, ref)
+    arc:close()
+    return ok and r or nil
+end
+
+-- the passage in a popup over the open book: other Bibles, "Go to", Close
+function BibleCompanion:preview(ref, bible)
+    local list = self:availableBibles()
+    if #list == 0 then return UIManager:show(InfoMessage:new{ text = _("Open your Bibles once, so Bible Companion knows them.") }) end
+    -- the Bible chosen last time, else the open one, else the first
+    if not bible then
+        for _i, b in ipairs(list) do if b.key == BibleCompanion.last_preview then bible = b end end
+    end
+    bible = bible or list[1]
+    local r = self:readPassage(bible, ref)
+    local lines = {}
+    for _i, v in ipairs(r and r.verses or {}) do lines[#lines + 1] = v.v .. "  " .. v.text end
+    local viewer
+    local row = {}
+    for _i, b in ipairs(list) do
+        if b.key ~= bible.key and #row < 3 then
+            local title = b.title:gsub("^[Tt]he ", "")
+            local chars = util.splitToChars(title)
+            row[#row + 1] = { text = #chars > 18 and table.concat(chars, "", 1, 16) .. "…" or title,
+                callback = function() UIManager:close(viewer); BibleCompanion.last_preview = b.key; self:preview(ref, b) end }
+        end
+    end
+    local buttons = {}
+    if #row > 0 then buttons[1] = row end
+    buttons[#buttons + 1] = {
+        { text = _("Go to"), callback = function()
+            UIManager:close(viewer)
+            if self.ui.document and bible.path == self.ui.document.file then
+                if self.ui.link then self.ui.link:addCurrentLocationToStack() end
+                self:jumpTo(ref)
+            else
+                self:openIn(bible, ref)
+            end
+        end },
+        { text = _("Close"), callback = function() UIManager:close(viewer) end },
+    }
+    viewer = TextViewer:new{
+        title = Bible.label(ref, bible.lang) .. " · " .. bible.title,
+        text = #lines > 0 and table.concat(lines, "\n\n") or _("Could not read this passage from the Bible's file; “Go to” opens it."),
+        buttons_table = buttons,
+        add_default_buttons = false,
+        width = math.floor(Screen:getWidth() * 0.9),
+        height = math.floor(Screen:getHeight() * 0.6),
+    }
+    UIManager:show(viewer)
 end
 
 -- open another Bible at ref
