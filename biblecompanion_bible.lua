@@ -58,13 +58,6 @@ function M.text(html)
     return (s:gsub("^ ", ""):gsub(" $", ""))
 end
 
--- the last match of a pattern in s before position pos: returns the captures
-function M.last_before(s, pattern, pos)
-    local found
-    for a, b, c in s:sub(1, pos - 1):gmatch(pattern) do found = { a, b, c } end
-    if found then return found[1], found[2], found[3] end
-end
-
 -- "யோவான் 3" -> "JHN", 3 ; "Chapter 3" -> nil, 3 ; "The Gospel According to John" -> "JHN", nil
 function M.split_heading(title)
     title = (title or ""):gsub("%s+$", "")
@@ -89,7 +82,6 @@ local function units(text)
     end
     return n
 end
-M.units = units
 
 --[[ Put "\1" and "\2" into html where the selection starts and ends.
      before: the visible text from the start of html to the selection; selected: the
@@ -136,22 +128,29 @@ end
 
 -- ------------------------------------------------------------- formats
 
+-- the names in a folder (KOReader's lfs, or ls outside KOReader); {} when it is missing
+function M.list_dir(dir)
+    local names = {}
+    local ok, lfs = pcall(require, "libs/libkoreader-lfs")
+    if ok and lfs then
+        if lfs.attributes(dir, "mode") == "directory" then
+            for f in lfs.dir(dir) do names[#names + 1] = f end
+        end
+    else
+        local p = io.popen('ls "' .. dir .. '" 2>/dev/null')
+        for f in p:lines() do names[#names + 1] = f end
+        p:close()
+    end
+    return names
+end
+
 local FORMATS
 function M.formats(dir)
     if FORMATS then return FORMATS end
     FORMATS = {}
     local names = {}
-    local ok, lfs = pcall(require, "libs/libkoreader-lfs")
-    if ok and lfs and dir then
-        for f in lfs.dir(dir) do
-            if f:match("%.lua$") then names[#names + 1] = f:sub(1, -5) end
-        end
-    else
-        local p = io.popen('ls "' .. (dir or "formats") .. '" 2>/dev/null')
-        for f in p:lines() do
-            if f:match("%.lua$") then names[#names + 1] = f:sub(1, -5) end
-        end
-        p:close()
+    for _, f in ipairs(M.list_dir(dir or "formats")) do
+        if f:match("%.lua$") then names[#names + 1] = f:sub(1, -5) end
     end
     table.sort(names)
     for _, n in ipairs(names) do
@@ -344,10 +343,26 @@ end
      Returns start, stop: the xpointer of the chapter's entry (or of the book's, when
      the contents have no chapters) and of the entry after it (nil at the end), or
      nil when the book is not in the contents. ]]
+-- the book and chapter of each contents entry, worked out once per contents list
+local parsed_tocs = setmetatable({}, { __mode = "k" })
+local function parsed(entries)
+    local p = parsed_tocs[entries]
+    if not p then
+        p = {}
+        for i, e in ipairs(entries) do
+            local book, chapter = M.split_heading(e.title or "")
+            p[i] = { book = book, chapter = chapter }
+        end
+        parsed_tocs[entries] = p
+    end
+    return p
+end
+
 function M.toc_target(entries, ref)
+    local heads = parsed(entries)
     local current, book_i, chapter_i
-    for i, e in ipairs(entries) do
-        local book, chapter = M.split_heading(e.title or "")
+    for i in ipairs(entries) do
+        local book, chapter = heads[i].book, heads[i].chapter
         if book then current = book end
         if (book or current) == ref.book then
             if book == ref.book and not chapter and not book_i then book_i = i end
@@ -361,7 +376,7 @@ function M.toc_target(entries, ref)
         local e = entries[j]
         if (e.depth or 1) <= depth then
             -- with only a book entry, stop at the next book, not at a sub-entry
-            if chapter_i or M.split_heading(e.title or "") ~= ref.book then
+            if chapter_i or heads[j].book ~= ref.book then
                 return entries[i].xpointer, e.xpointer
             end
         end

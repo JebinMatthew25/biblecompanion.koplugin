@@ -111,9 +111,9 @@ function M:forRef(ref)
 end
 
 -- the books that have reflections: { { code, count }, … } in Bible order
-function M:books(list_dir)
+function M:books()
     local out = {}
-    for _, f in ipairs(list_dir(self.dir)) do
+    for _, f in ipairs(require("biblecompanion_bible").list_dir(self.dir)) do
         local code = f:match("^(%w+)%.lua$")
         if code and Books.get(code) and #self:book(code) > 0 then out[#out + 1] = { code = code, count = #self:book(code) } end
     end
@@ -122,9 +122,9 @@ function M:books(list_dir)
 end
 
 -- every reflection (in Bible order); with text, those whose note or quote contain it
-function M:all(list_dir, text)
+function M:all(text)
     local out, needle = {}, text and text:lower()
-    for _, b in ipairs(self:books(list_dir)) do
+    for _, b in ipairs(self:books()) do
         for _, r in ipairs(self:book(b.code)) do
             if not needle or ((r.note or "") .. " " .. (r.quote or "")):lower():find(needle, 1, true) then
                 out[#out + 1] = r

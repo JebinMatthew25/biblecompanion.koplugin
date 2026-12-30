@@ -25,15 +25,14 @@ local Screen = require("device").screen
 local _ = require("gettext")
 
 local INK = Blitbuffer.COLOR_BLACK
-local SHADOW = false -- a light shadow at the right and bottom of each note (off: clean lines)
 
 local S = {} -- sizes, scaled to the screen
 local function sizes()
     S.pad, S.gap, S.radius = Screen:scaleBySize(10), Screen:scaleBySize(10), Screen:scaleBySize(8)
-    S.border, S.shadow, S.caret = math.max(1, Screen:scaleBySize(1)), SHADOW and Screen:scaleBySize(3) or 0, Screen:scaleBySize(10)
+    S.border, S.caret = math.max(1, Screen:scaleBySize(1)), Screen:scaleBySize(10)
     S.margin = Screen:scaleBySize(12)
     S.min_w = Screen:scaleBySize(110)
-    S.max_w = Screen:getWidth() - 2 * S.margin - S.shadow
+    S.max_w = Screen:getWidth() - 2 * S.margin
     S.max_text_h = math.floor(Screen:getHeight() * 0.3)
 end
 
@@ -70,18 +69,9 @@ local function note(w, h, text, date, callback)
         table.insert(body, VerticalSpan:new{ width = S.pad / 2 })
         table.insert(body, TextWidget:new{ text = date, face = DATE_FACE, fgcolor = INK })
     end
-    local paper = FrameContainer:new{ width = w, height = h, bordersize = S.border, color = INK, radius = S.radius,
-        padding = S.pad, background = Blitbuffer.COLOR_WHITE, body }
-    local full = Geom:new{ w = w + S.shadow, h = h + S.shadow }
-    local group = OverlapGroup:new{ dimen = full:copy() }
-    if SHADOW then
-        local shadow = FrameContainer:new{ width = w, height = h, bordersize = 0, padding = 0, radius = S.radius,
-            background = Blitbuffer.COLOR_GRAY_B, VerticalSpan:new{ width = 0 } }
-        shadow.overlap_offset = { S.shadow, S.shadow }
-        table.insert(group, shadow)
-    end
-    table.insert(group, paper)
-    local tile = InputContainer:new{ dimen = full:copy(), group }
+    local tile = InputContainer:new{ dimen = Geom:new{ w = w, h = h },
+        FrameContainer:new{ width = w, height = h, bordersize = S.border, color = INK, radius = S.radius,
+            padding = S.pad, background = Blitbuffer.COLOR_WHITE, body } }
     tile.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = function() return tile.dimen end } } }
     function tile:onTap() callback(); return true end
     return tile
@@ -120,7 +110,7 @@ function Notes:init()
         local h = 0
         for _, it in ipairs(row) do h = math.max(h, it.h) end
         rows[#rows + 1] = { items = row, w = row_w, h = h }
-        total_h = total_h + h + S.gap + S.shadow
+        total_h = total_h + h + S.gap
         row, row_w = {}, 0
     end
     local function add(item)
@@ -140,7 +130,7 @@ function Notes:init()
         add(item)
     end
     close_row()
-    total_h = total_h - S.gap - S.shadow
+    total_h = total_h - S.gap
     -- one block with a straight right edge: each row's last note reaches the widest row
     local block_w = 0
     for _, rw in ipairs(rows) do block_w = math.max(block_w, rw.w) end
@@ -155,8 +145,8 @@ function Notes:init()
     if a then
         if a.bottom + S.caret + total_h + S.margin <= sh then
             y0, up = a.bottom + S.caret, true
-        elseif a.top - S.caret - total_h - S.shadow >= S.margin then
-            y0, up = a.top - S.caret - total_h - S.shadow, false
+        elseif a.top - S.caret - total_h >= S.margin then
+            y0, up = a.top - S.caret - total_h, false
         else
             a = nil
         end
@@ -167,7 +157,7 @@ function Notes:init()
     local caret_row = a and (up and 1 or #rows)
     -- the block moves (as a whole) toward the verse
     local block_x = S.margin
-    if a then block_x = math.max(S.margin, math.min(a.x - S.caret * 3, sw - S.margin - S.shadow - block_w)) end
+    if a then block_x = math.max(S.margin, math.min(a.x - S.caret * 3, sw - S.margin - block_w)) end
     local y = y0
     for r, rw in ipairs(rows) do
         local x = block_x
@@ -189,9 +179,9 @@ function Notes:init()
             caret.overlap_offset = { cx - S.caret - S.border, up and (y - S.caret) or (y + rw.h - S.border) }
             table.insert(group, caret)
         end
-        y = y + rw.h + S.gap + S.shadow
+        y = y + rw.h + S.gap
     end
-    self.area = Geom:new{ x = 0, y = y0 - S.caret, w = sw, h = total_h + 2 * S.caret + S.shadow + S.border }
+    self.area = Geom:new{ x = 0, y = y0 - S.caret, w = sw, h = total_h + 2 * S.caret + S.border }
     self.dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh }
     self[1] = group
     self.ges_events = { TapOutside = { GestureRange:new{ ges = "tap", range = self.dimen } } }

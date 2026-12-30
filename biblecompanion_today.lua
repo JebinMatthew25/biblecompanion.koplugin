@@ -81,7 +81,6 @@ function Today.lines(texts, facts)
         ref = (facts.past or facts.newest or {}).ref,
         when = facts.newest and (facts.newest.days == 0 and "today" or "yesterday"),
     }
-    if facts.past then vars.ref = facts.past.ref end
     local out = {}
     for _, key in ipairs(moments) do
         local list = texts[key]
@@ -159,8 +158,8 @@ function Today.module(plugin)
         if store then
             local st = store:stats()
             f.due, f.streak, f.reviewed = st.due, st.streak, st.today > 0
-            local last
-            for day in pairs(store.days) do if day < os.date("%Y-%m-%d", now) and (not last or day > last) then last = day end end
+            local last, today = nil, os.date("%Y-%m-%d", now)
+            for day in pairs(store.days) do if day < today and (not last or day > last) then last = day end end
             if last and st.today == 0 then
                 local y, m, d = last:match("(%d+)-(%d+)-(%d+)")
                 f.days_away = math.floor((now - os.time{ year = y, month = m, day = d, hour = 12 }) / 86400)
@@ -234,8 +233,16 @@ function Today.module(plugin)
         return t
     end
 
+    -- the texts, read again only when the user's file changes
+    local texts_cache, texts_mtime
+    local function texts_now()
+        local mtime = lfs.attributes(user_texts, "modification") or 0
+        if mtime ~= texts_mtime then texts_cache, texts_mtime = Today.texts(user_texts), mtime end
+        return texts_cache
+    end
+
     function M.build(w)
-        local texts = Today.texts(user_texts)
+        local texts = texts_now()
         local f = facts(texts)
         reward(f)
         local lines = Today.lines(texts, f)

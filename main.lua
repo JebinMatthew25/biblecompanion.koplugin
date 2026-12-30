@@ -21,7 +21,6 @@ local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local lfs = require("libs/libkoreader-lfs")
-local logger = require("logger")
 local util = require("util")
 local _ = require("gettext")
 local T = require("ffi/util").template
@@ -29,6 +28,7 @@ local T = require("ffi/util").template
 local Archiver = require("ffi/archiver")
 local Screen = require("device").screen
 local TextViewer = require("ui/widget/textviewer")
+local LuaSettings = require("luasettings")
 local Bible = require("biblecompanion_bible")
 
 local BibleCompanion = WidgetContainer:extend{
@@ -82,38 +82,40 @@ end
 -- ---------------------------------------------------------------- My Bibles
 
 -- { settings = { bibles = { [file name] = { format, lang, title, path } } } }
-function BibleCompanion:bibleStore()
-    if not self.store then
-        local ok, data = pcall(dofile, self.dir .. "/bibles.lua")
-        self.store = { settings = { bibles = ok and type(data) == "table" and data or {} } }
-        if not (ok and data) then
+-- My Bibles: { [file name] = { format, lang, title, path } }, in bibles.lua
+function BibleCompanion:bibles()
+    if not self.bibles_file then
+        self.bibles_file = LuaSettings:open(self.dir .. "/bibles.lua")
+        if next(self.bibles_file.data) == nil then
             -- My Bibles of Verse Cards (the plugin this one grew out of), once
-            local vok, old = pcall(dofile, DataStorage:getSettingsDir() .. "/versecards/deck.lua")
-            if vok and type(old) == "table" and old.settings and old.settings.bibles then
-                self.store.settings.bibles = old.settings.bibles
+            local ok, old = pcall(dofile, DataStorage:getSettingsDir() .. "/versecards/deck.lua")
+            if ok and type(old) == "table" and old.settings and old.settings.bibles then
+                self.bibles_file.data = old.settings.bibles
                 self:saveBibles()
             end
         end
     end
-    return self.store
+    return self.bibles_file.data
 end
 
 function BibleCompanion:saveBibles()
     util.makePath(self.dir)
-    local f = io.open(self.dir .. "/bibles.lua.tmp", "w")
-    if not f then return end
-    f:write("return ", Bible.serialize(self:bibleStore().settings.bibles), "\n")
-    f:close()
-    os.rename(self.dir .. "/bibles.lua.tmp", self.dir .. "/bibles.lua")
+    self:bibles()
+    self.bibles_file:flush()
 end
 
 function BibleCompanion:bibleInfo()
-    return self:bibleStore().settings.bibles, self:bibleKey()
+    return self:bibles(), self:bibleKey()
 end
 
 -- a Bible's key: its file name
 function BibleCompanion:bibleKey()
     return self.ui.document and self.ui.document.file:match("([^/]+)$") or nil
+end
+
+-- a Bible format (formats/*.lua) by its id
+function BibleCompanion:format(id)
+    for _i, f in ipairs(Bible.formats(self:formatsDir())) do if f.id == id then return f end end
 end
 
 function BibleCompanion:formatsDir()
@@ -214,14 +216,8 @@ end
 
 -- My Bibles other than the open book, whose files are still there
 function BibleCompanion:otherBibles()
-    local bibles, key = self:bibleInfo()
-    local out = {}
-    for k, b in pairs(bibles) do
-        if k ~= key and b.path and lfs.attributes(b.path, "mode") == "file" then
-            out[#out + 1] = { key = k, title = b.title or k, path = b.path, format = b.format, lang = b.lang }
-        end
-    end
-    table.sort(out, function(a, b) return a.title < b.title end)
+    local out, key = {}, self:bibleKey()
+    for _i, b in ipairs(self:availableBibles()) do if b.key ~= key then out[#out + 1] = b end end
     return out
 end
 
@@ -281,8 +277,7 @@ end
 
 -- ref's verses read from a Bible's file, without opening it
 function BibleCompanion:readPassage(bible, ref)
-    local fmt
-    for _i, f in ipairs(Bible.formats(self:formatsDir())) do if f.id == bible.format then fmt = f end end
+    local fmt = self:format(bible.format)
     local arc = Archiver.Reader:new()
     if not (fmt and arc:open(bible.path)) then return nil end
     for _entry in arc:iterate() do end -- (the reader learns the file names by walking them)
@@ -359,11 +354,7 @@ end
 function BibleCompanion:findVerse(ref)
     local doc = self.ui.document
     local bibles, key = self:bibleInfo()
-    local known = bibles[key]
-    local fmt
-    for _i, f in ipairs(Bible.formats(self:formatsDir())) do
-        if known and f.id == known.format then fmt = f end
-    end
+    local fmt = bibles[key] and self:format(bibles[key].format)
     if not fmt then return nil, "unknown" end
     self.ui.toc:fillToc()
     local start, stop = Bible.toc_target(self.ui.toc.toc or {}, ref)
@@ -403,8 +394,7 @@ end
 -- go to ref in the open book; its xpointer when found
 function BibleCompanion:jumpTo(ref)
     local xp, why = self:findVerse(ref)
-    local bibles, key = self:bibleInfo()
-    local where = Bible.label(ref, bibles[key] and bibles[key].lang or "en")
+    local where = Bible.label(ref, self:lang())
     if not xp then
         UIManager:show(InfoMessage:new{ text = why == "unknown"
             and T(_("This book isn't known as a Bible yet: cannot find %1."), where)
@@ -456,8 +446,7 @@ end
 
 -- verse cards for ref (with its verses): one card, or for a passage, ask: one, or one per verse
 function BibleCompanion:offerCards(ref, add)
-    local bibles, key = self:bibleInfo()
-    local lang = bibles[key] and bibles[key].lang or "en"
+    local key, lang = self:bibleKey(), self:lang()
     local function spec(r, verses)
         local text = {}
         for _i, v in ipairs(verses) do text[#text + 1] = (#verses > 1 and (v.v .. " ") or "") .. v.text end
@@ -509,10 +498,7 @@ function BibleCompanion:customiseToday()
     local path = self.dir .. "/today.lua"
     if lfs.attributes(path, "mode") ~= "file" then
         util.makePath(self.dir)
-        local src = io.open(self.path .. "/biblecompanion_today_texts.lua")
-        local dst = src and io.open(path, "w")
-        if dst then dst:write(src:read("*a")); dst:close() end
-        if src then src:close() end
+        require("ffi/util").copyFile(self.path .. "/biblecompanion_today_texts.lua", path)
     end
     UIManager:show(InfoMessage:new{ text = T(_([[Edit suey's lines, the buttons and the verses of the day in:
 
@@ -532,7 +518,7 @@ function BibleCompanion:addToMainMenu(menu_items)
                 { text = _("Reflections"), callback = function() self:browseReflections() end },
                 { text = _("Today: customise texts"), callback = function() self:customiseToday() end, separator = true },
             }
-            local bibles = self:bibleStore().settings.bibles
+            local bibles = self:bibles()
             local mine = {}
             for k, b in pairs(bibles) do
                 mine[#mine + 1] = {

@@ -263,12 +263,6 @@ do
     local dir = os.tmpname(); os.remove(dir)
     local t = 1000
     local refl = R.open(dir, { clock = function() t = t + 60; return t end })
-    local ls = function(d)
-        local names, p = {}, io.popen('ls "' .. d .. '" 2>/dev/null')
-        for f in p:lines() do names[#names + 1] = f end
-        p:close()
-        return names
-    end
     local a = refl:add{ ref = { book = "JHN", chapter = 3, from = 16, to = 16 }, quote = "God so loved", note = "Love first.", bible = "kjv.epub" }
     refl:add{ ref = { book = "JHN", chapter = 3, from = 14, to = 17 }, quote = "lifted up", note = "The serpent in the wilderness", bible = "nkjv.epub" }
     refl:add{ ref = { book = "GEN", chapter = 1, from = 1, to = 1 }, quote = "ஆதியிலே", note = "Beginnings", bible = "tamil.epub" }
@@ -278,14 +272,14 @@ do
     refl:update(a.id, "Love first. Then life.")
     local again = R.open(dir)
     check(again:get(a.id).note == "Love first. Then life." and again:get(a.id).updated > again:get(a.id).created, "edit, saved")
-    local books = again:books(ls)
+    local books = again:books()
     check(#books == 2 and books[1].code == "GEN" and books[2].count == 2, "books in Bible order with counts")
-    check(#again:all(ls, "serpent") == 1 and #again:all(ls, "ஆதி") == 1 and #again:all(ls) == 3, "search notes and quotes")
-    local md = R.markdown(again:all(ls), function(r) return Bible.label(r, "en") end, function(c) return Books.name(c, "en") end)
+    check(#again:all("serpent") == 1 and #again:all("ஆதி") == 1 and #again:all() == 3, "search notes and quotes")
+    local md = R.markdown(again:all(), function(r) return Bible.label(r, "en") end, function(c) return Books.name(c, "en") end)
     check(md:find("## Genesis", 1, true) and md:find("### John 3:14%-17") and md:find("> God so loved", 1, true)
         and md:find("## Genesis", 1, true) < md:find("## John", 1, true), "Markdown")
     check(again:remove(a.id) and #R.open(dir):book("JHN") == 1, "remove")
-    again:remove(again:all(ls, "Beginnings")[1].id)
+    again:remove(again:all("Beginnings")[1].id)
     check(not io.open(dir .. "/GEN.lua"), "an empty book's file goes")
     os.execute("rm -rf '" .. dir .. "'")
 end

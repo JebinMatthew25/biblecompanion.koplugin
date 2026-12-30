@@ -4,11 +4,11 @@ Reflections in KOReader: select part of a verse → "Reflect"; Bible Companion �
 Adds methods to the BibleCompanion plugin (main.lua).
 --]]--
 
-local ButtonDialog = require("ui/widget/buttondialog")
 local ConfirmBox = require("ui/widget/confirmbox")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
 local Menu = require("ui/widget/menu")
+local TextViewer = require("ui/widget/textviewer")
 local UIManager = require("ui/uimanager")
 local lfs = require("libs/libkoreader-lfs")
 local util = require("util")
@@ -22,26 +22,6 @@ local Books = require("biblecompanion_books")
 local Reflections = require("biblecompanion_reflections")
 local Notes = require("biblecompanion_notes")
 local Md = require("biblecompanion_md")
-local ButtonTable = require("ui/widget/buttontable")
-local CenterContainer = require("ui/widget/container/centercontainer")
-local FrameContainer = require("ui/widget/container/framecontainer")
-local Geom = require("ui/geometry")
-local GestureRange = require("ui/gesturerange")
-local HorizontalGroup = require("ui/widget/horizontalgroup")
-local HorizontalSpan = require("ui/widget/horizontalspan")
-local InputContainer = require("ui/widget/container/inputcontainer")
-local ScrollHtmlWidget = require("ui/widget/scrollhtmlwidget")
-local TitleBar = require("ui/widget/titlebar")
-local VerticalGroup = require("ui/widget/verticalgroup")
-local VerticalSpan = require("ui/widget/verticalspan")
-
-local function list_dir(d)
-    local names = {}
-    if lfs.attributes(d, "mode") == "directory" then
-        for f in lfs.dir(d) do names[#names + 1] = f end
-    end
-    return names
-end
 
 local function oneline(text, n)
     text = (text or ""):gsub("%s+", " ")
@@ -162,59 +142,22 @@ end
 
 -- ---------------------------------------------------------------- reading
 
+local STYLE = [[<style>
+p { margin: 0 0 0.6em 0; } ul, ol { margin: 0 0 0.6em 0; padding-left: 1.2em; }
+blockquote { margin: 0 0 0.6em 0; padding-left: 0.6em; border-left: 2px solid #888; font-style: italic; }
+h3, h4, h5, h6 { margin: 0.4em 0 0.3em 0; } .date { color: #666; font-size: 0.75em; margin-top: 1em; }
+</style>]]
+
 -- a reflection as HTML: the quoted words, the note (Markdown), the date
 function BibleCompanion:reflectionHtml(r)
-    local parts = {}
+    local parts = { STYLE }
     if r.quote and r.quote ~= "" then
-        parts[#parts + 1] = "<blockquote>“" .. r.quote:gsub("%s+", " "):gsub("&", "&amp;"):gsub("<", "&lt;") .. "”</blockquote>"
+        parts[#parts + 1] = "<blockquote>“" .. util.htmlEscape(r.quote:gsub("%s+", " ")) .. "”</blockquote>"
     end
     parts[#parts + 1] = Md.html(r.note or "")
     parts[#parts + 1] = '<p class="date">' .. os.date("%Y-%m-%d", r.updated or r.created)
         .. (r.updated and r.created and r.updated ~= r.created and (" · " .. _("edited")) or "") .. "</p>"
     return table.concat(parts, "\n")
-end
-
-local CSS = [[
-body { margin: 0; line-height: 1.35; }
-p { margin: 0 0 0.6em 0; }
-ul, ol { margin: 0 0 0.6em 0; padding-left: 1.2em; }
-blockquote { margin: 0 0 0.6em 0; padding-left: 0.6em; border-left: 2px solid #888; font-style: italic; }
-h3, h4, h5, h6 { margin: 0.4em 0 0.3em 0; }
-.date { color: #666; font-size: 0.75em; margin-top: 1em; }
-]]
-
--- a dialog over the page: title, the HTML, a row of buttons; tap outside to close
-local function htmlDialog(title, html, buttons)
-    local sw, sh = Screen:getWidth(), Screen:getHeight()
-    local w, pad = math.floor(sw * 0.9), Screen:scaleBySize(12)
-    local dialog = InputContainer:new{ dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh } }
-    local title_bar = TitleBar:new{ width = w, title = title, with_bottom_line = true,
-        close_callback = function() UIManager:close(dialog) end, show_parent = dialog }
-    local button_table = ButtonTable:new{ width = w - 2 * pad, buttons = { buttons }, zero_sep = true, show_parent = dialog }
-    local body_h = math.floor(sh * 0.65) - title_bar:getHeight() - button_table:getSize().h - 3 * pad
-    local body = ScrollHtmlWidget:new{ html_body = html, css = CSS, default_font_size = Screen:scaleBySize(19),
-        width = w - 2 * pad, height = body_h, dialog = dialog }
-    local frame = FrameContainer:new{ bordersize = Screen:scaleBySize(1), padding = 0, radius = Screen:scaleBySize(8),
-        background = Blitbuffer.COLOR_WHITE,
-        VerticalGroup:new{
-            title_bar,
-            VerticalSpan:new{ width = pad },
-            HorizontalGroup:new{ HorizontalSpan:new{ width = pad }, body },
-            VerticalSpan:new{ width = pad },
-            CenterContainer:new{ dimen = Geom:new{ w = w, h = button_table:getSize().h }, button_table },
-            VerticalSpan:new{ width = pad },
-        },
-    }
-    dialog[1] = CenterContainer:new{ dimen = dialog.dimen, frame }
-    dialog.ges_events = { TapOutside = { GestureRange:new{ ges = "tap", range = dialog.dimen } } }
-    function dialog:onTapOutside(_, ges)
-        if not ges.pos:intersectWith(frame.dimen) then UIManager:close(self) end
-        return true
-    end
-    function dialog:onClose() UIManager:close(self) return true end
-    function dialog:onCloseWidget() UIManager:setDirty(nil, "ui", frame.dimen) end
-    function dialog:onShow() UIManager:setDirty(self, "ui", frame.dimen) end
-    return dialog
 end
 
 -- one reflection: read it, edit, delete, go to its verse. on_change() after an edit or delete
@@ -244,18 +187,19 @@ function BibleCompanion:showReflection(r, on_change)
         end) end }
     end
     buttons[#buttons + 1] = { text = _("Close"), callback = function() UIManager:close(viewer) end }
-    viewer = htmlDialog(self:label(r.ref), self:reflectionHtml(r), buttons)
+    viewer = TextViewer:new{
+        title = self:label(r.ref), text = self:reflectionHtml(r), text_format = "html",
+        buttons_table = { buttons }, add_default_buttons = false, show_menu = false,
+        width = math.floor(Screen:getWidth() * 0.9), height = math.floor(Screen:getHeight() * 0.65),
+    }
     UIManager:show(viewer)
 end
 
 -- a Bible to open a reflection in: the one it was written in, else any of My Bibles
 function BibleCompanion:bibleOf(r)
-    local bibles = self:bibleInfo()
-    local b = r.bible and bibles[r.bible]
+    local b = r.bible and self:bibles()[r.bible]
     if b and b.path and lfs.attributes(b.path, "mode") == "file" then return b end
-    for _k, other in pairs(bibles) do
-        if other.path and lfs.attributes(other.path, "mode") == "file" then return other end
-    end
+    return self:availableBibles()[1]
 end
 
 -- ---------------------------------------------------------------- the list
@@ -280,11 +224,11 @@ function BibleCompanion:browseReflections(search)
     }
     local total = 0
     if search then
-        local found = refl:all(list_dir, search)
+        local found = refl:all(search)
         total = #found
         for _i, it in ipairs(items_for(self, found, reopen)) do items[#items + 1] = it end
     else
-        for _i, b in ipairs(refl:books(list_dir)) do
+        for _i, b in ipairs(refl:books()) do
             total = total + b.count
             local list = {}
             for _j, r in ipairs(refl:book(b.code)) do list[#list + 1] = r end
@@ -312,7 +256,7 @@ end
 
 -- all reflections as one Markdown file in the home folder
 function BibleCompanion:exportReflections()
-    local list = self:reflections():all(list_dir)
+    local list = self:reflections():all()
     if #list == 0 then return UIManager:show(InfoMessage:new{ text = _("No reflections yet.") }) end
     local home = G_reader_settings:readSetting("home_dir") or require("datastorage"):getDataDir()
     local path = home .. "/reflections.md"
@@ -327,10 +271,13 @@ end
 function BibleCompanion:reflectionHighlights(now)
     local newest, past
     local md, year = os.date("%m-%d", now), tonumber(os.date("%Y", now))
-    for _i, r in ipairs(self:reflections():all(list_dir)) do
-        if not newest or (r.updated or 0) > (newest.updated or 0) then newest = r end
-        local c = r.created or 0
-        if os.date("%m-%d", c) == md and tonumber(os.date("%Y", c)) < year then past = r end
+    local refl = self:reflections()
+    for _i, b in ipairs(refl:books()) do
+        for _j, r in ipairs(refl:book(b.code)) do
+            if not newest or (r.updated or 0) > (newest.updated or 0) then newest = r end
+            local c = r.created or 0
+            if os.date("%m-%d", c) == md and tonumber(os.date("%Y", c)) < year then past = r end
+        end
     end
     return newest, past
 end
@@ -374,17 +321,20 @@ function BibleCompanion:paintTo(bb, x, y)
     local doc = self.ui.document
     local bibles, key = self:bibleInfo()
     if not (bibles[key] and doc) then return end
-    -- the book on screen, from the contents
-    local book
+    -- the book and chapter on screen, from the contents
+    local book, chapter
     for _i, title in ipairs(self.ui.toc:getFullTocTitleByPage(self.ui:getCurrentPage()) or {}) do
-        book = book or Bible.split_heading(title)
+        local b, c = Bible.split_heading(title)
+        book, chapter = book or b, c or chapter
     end
     if not book then return end
     local top = doc:getCurrentPos()
     local bottom = top + self.ui.view.visible_area.h
     local w, gap = Screen:scaleBySize(9), Screen:scaleBySize(3)
     for _i, r in ipairs(self:reflections():book(book)) do
-        local span = self:markSpan(r)
+        -- only verses of the chapters that can be on this page are looked for
+        local near = not chapter or math.abs(r.ref.chapter - chapter) <= 1
+        local span = near and self:markSpan(r)
         if span and doc:getPosFromXPointer(span[1]) <= bottom and doc:getPosFromXPointer(span[2]) >= top then
             local boxes = doc:getScreenBoxesFromPositions(span[1], span[2], true) or {}
             local y0, y1, x0
