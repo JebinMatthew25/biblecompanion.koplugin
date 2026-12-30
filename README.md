@@ -6,9 +6,12 @@ and, with the [Flashcards](https://github.com/JebinMatthew25/flashcards-koreader
 
 ## Install
 
-Download `biblecompanion.koplugin-<version>.zip` from the [Releases](https://github.com/JebinMatthew25/bible-companion-koreader/releases),
+Download `biblecompanion.koplugin.zip` from the [Releases](https://github.com/JebinMatthew25/bible-companion-koreader/releases),
 unzip it into `koreader/plugins/` (so you get `koreader/plugins/biblecompanion.koplugin/`), and restart
 KOReader. It works on any device KOReader runs on (Kindle, Kobo, Android, …).
+
+Updates: with the [AppStore](https://github.com/omer-faruq/appstore.koplugin) plugin,
+which finds this plugin on GitHub and offers each new release.
 
 Works well with (all optional): [Flashcards](https://github.com/JebinMatthew25/flashcards-koreader)
 for verse cards, [Christian Songs](https://github.com/JebinMatthew25/open-christian-songs-koreader)
