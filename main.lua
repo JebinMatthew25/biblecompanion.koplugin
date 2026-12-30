@@ -5,7 +5,7 @@ Bible Companion: your Bibles in KOReader, side by side.
   the files in formats/ describes (see formats/README.md): select a verse, or use the
   verse at the top of the page.
 * Open the same verse in another Bible (My Bibles: noticed as you read them).
-* With the Flashcards plugin: "Add to flashcards" on a verse makes a verse card
+* With the Simple Flashcards plugin: "Add to flashcards" on a verse makes a verse card
   (reference on the front, the verse with growing gaps on the back), and the card
   offers "Open in Bible".
 
@@ -586,7 +586,7 @@ Reflections: select part of a verse → “Reflect”. They are kept by verse, s
 
 My Bibles (above): the Bibles you have read a page of. Select a verse → “Open in another Bible”, or use the gesture “Bible: this verse in another Bible” for the verse at the top of the page.
 
-With the Flashcards plugin, “Add to flashcards” on a verse makes a verse card.
+With the Simple Flashcards plugin, “Add to flashcards” on a verse makes a verse card.
 
 A Bible is recognised by the way it numbers its verses; each style is one small file in the plugin's formats folder.]]) })
                 end,

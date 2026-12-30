@@ -1,7 +1,7 @@
 # Bible Companion for KOReader
 
 Your Bibles side by side: open a verse in another Bible, write reflections on verses,
-and, with the [Flashcards](https://github.com/JebinMatthew25/flashcards.koplugin) plugin, learn verses by heart.
+and, with the [Simple Flashcards](https://github.com/JebinMatthew25/simpleflashcards.koplugin) plugin, learn verses by heart.
 
 
 ## Install
@@ -13,7 +13,7 @@ KOReader. It works on any device KOReader runs on (Kindle, Kobo, Android, …).
 Updates: with the [AppStore](https://github.com/omer-faruq/appstore.koplugin) plugin,
 which finds this plugin on GitHub and offers each new release.
 
-Works well with (all optional): [Flashcards](https://github.com/JebinMatthew25/flashcards.koplugin)
+Works well with (all optional): [Simple Flashcards](https://github.com/JebinMatthew25/simpleflashcards.koplugin)
 for verse cards, [Christian Songs](https://github.com/JebinMatthew25/christiansongs.koplugin)
 for "Sing", and [SimpleUI](https://github.com/doctorhetfield-cmd/simpleui.koplugin) for the
 Today section, suey and quick actions.
@@ -42,7 +42,7 @@ You bring your own Bible: any EPUB Bible whose verse style one of `formats/` kno
   - **Reflections**, a page of its own (Bible Companion menu, the gesture *Bible:
     reflections*, or a SimpleUI quick action): search, **Export** (Markdown, in your
     home folder) and the view as chips: List, Expanded, By book.
-- **Verse cards** (with Flashcards): **Add to flashcards** on a verse makes a card with
+- **Verse cards** (with Simple Flashcards): **Add to flashcards** on a verse makes a card with
   the reference on the front and the verse on the back. A passage can be one card or
   one per verse. A card's menu offers **Open in …** and its verse's **Reflections**;
   "Save + memorise" when writing a reflection also makes the card.
