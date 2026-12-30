@@ -88,7 +88,9 @@ end
 --[[ suey's lines for now, in order (the first is shown; a tap shows the next).
      facts: now, due, streak, reviewed (today), days_away, newest = { ref, days },
      past = { ref }, song. Returns { { text, mood, key }, … }; key: the moment. ]]
-function Today.lines(texts, facts)
+-- rand (optional): on about half the days one line is a quiz teaser (texts.quiz), second,
+-- whose tap starts a game
+function Today.lines(texts, facts, rand)
     local vars = Today.vars(facts)
     local out = {}
     for _, key in ipairs(Today.moments(texts, facts)) do
@@ -99,6 +101,11 @@ function Today.lines(texts, facts)
                 { ref = facts.newest.ref, when = vars.when } or vars)
             if text then out[#out + 1] = { text = text, mood = type(line) == "table" and line.mood or nil, key = key } end
         end
+    end
+    if rand and texts.quiz and #texts.quiz > 0 and rand() < 0.5 then
+        local q = texts.quiz[rand(#texts.quiz)]
+        table.insert(out, math.min(2, #out + 1), { text = type(q) == "table" and q[1] or q,
+            mood = type(q) == "table" and q.mood or "playful", key = "quiz" })
     end
     return out
 end
@@ -143,11 +150,28 @@ function Today.which_book(texts, rand, books, book_name)
     if #list == 0 then return nil end
     local ref = require("biblecompanion_bible").parse_ref(list[rand(#list)])
     if not ref then return nil end
-    local names, seen = { book_name(ref.book) }, { [ref.book] = true }
-    while #names < 3 do
-        local b = books[rand(#books)]
-        if not seen[b] then seen[b] = true; names[#names + 1] = book_name(b) end
+    -- the wrong answers from the same part of the Bible (Law, History, Poetry, Prophets,
+    -- Gospels, Letters …), else its nearest books: not an easy guess
+    local number
+    for n, code in ipairs(books) do if code == ref.book then number = n end end
+    if not number then return nil end
+    local PARTS = { 5, 17, 22, 27, 39, 43, 44, 58, 65, 66 } -- the last book of each part
+    local first, last = 1, #books
+    for _, edge in ipairs(PARTS) do
+        if number <= edge then last = edge; break end
+        first = edge + 1
     end
+    local pool = {}
+    for n = first, last do if n ~= number then pool[#pool + 1] = n end end
+    for d = 1, #books do -- a short part: its neighbours too
+        if #pool >= 2 then break end
+        for _, n in ipairs({ number - d, number + d }) do
+            if books[n] and (n < first or n > last) then pool[#pool + 1] = n end
+        end
+    end
+    Today.shuffle(pool, rand)
+    local names = { book_name(ref.book) }
+    for i = 1, 2 do names[#names + 1] = book_name(books[pool[i]]) end
     return { question = texts.game.which_book, ref = ref, right = names[1], answers = Today.shuffle(names, rand) }
 end
 
@@ -170,8 +194,27 @@ function Today.finish(texts, rand, verses)
     local first = usable[1]
     local start = table.concat(first, " ", 1, math.ceil(#first / 2))
     local right = ending(first)
+    -- the wrong endings: of the verses most like it (as long, sharing words), so the
+    -- answer is not given away by its length or its subject
+    local function words_of(text)
+        local set = {}
+        for w in text:lower():gmatch("[%w\128-\255']+") do set[w] = true end
+        return set
+    end
+    local mine = words_of(right)
+    local others = {}
+    for i = 2, #usable do
+        local e = ending(usable[i])
+        if e ~= right then
+            local shared = 0
+            for w in pairs(words_of(e)) do if mine[w] then shared = shared + 1 end end
+            others[#others + 1] = { text = e, score = shared * 2 - math.abs(#usable[i] - #first) }
+        end
+    end
+    if #others < 2 then return nil end
+    table.sort(others, function(a, b) return a.score > b.score end)
     return { question = Today.fill(texts.game.finish, { start = start }), right = right,
-        answers = Today.shuffle({ right, ending(usable[2]), ending(usable[3]) }, rand) }
+        answers = Today.shuffle({ right, others[1].text, others[2].text }, rand) }
 end
 
 --[[ The verse of the day: a reflection of this day in an earlier year, else on some
@@ -455,6 +498,7 @@ function Today.module(plugin)
                 if r and r.r then return plugin:reflectionNote(r.r) end
             end
             if action == "sing" and songs() then return sing() end
+            if line.key == "quiz" then return game() end
             nextLine()
         end
 
@@ -489,7 +533,7 @@ function Today.module(plugin)
         fill = function()
             local t = texts()
             f = f or facts()
-            lines = lines or Today.lines(t, f)
+            lines = lines or Today.lines(t, f, math.random)
             local line = state.reply or lines[(state.index - 1) % math.max(1, #lines) + 1] or { text = "" }
             local tier = "neutral"
             if Mood then pcall(function() tier = TIER_MOOD[Mood.tier(Mood.read().score)] or "neutral" end) end

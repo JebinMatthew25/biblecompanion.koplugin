@@ -284,6 +284,34 @@ do
         "The LORD is my shepherd I shall not want", "In the beginning God created the heaven and the earth", "Jesus wept" })
     check(fv and #fv.answers == 3 and fv.question:find("Finish the verse", 1, true), "Finish the verse")
     check(Today.finish(texts, rand, { "Jesus wept", "Pray without ceasing" }) == nil, "Finish the verse needs 3 verses")
+    -- harder choices: books from the same part of the Bible; endings most like the right one
+    local function part(n) for i, edge in ipairs({ 5, 17, 22, 27, 39, 43, 44, 58, 65, 66 }) do if n <= edge then return i end end end
+    local number_of = {}; for n, c in ipairs(codes) do number_of[Books.name(c, "en")] = n end
+    for _i = 1, 20 do
+        local r = Today.which_book(texts, math.random, codes, function(c) return Books.name(c, "en") end)
+        local n = number_of[r.right]
+        for _, a in ipairs(r.answers) do
+            local m = number_of[a]
+            if part(m) ~= part(n) and math.abs(m - n) > 2 then check(false, "Which book? wrong answers near the right one", r.right, a) end
+        end
+    end
+    local close = Today.finish(texts, function(k) return 1 end, {
+        "For God so loved the world that he gave his only begotten Son that whoever believes",
+        "For God sent not his Son into the world to condemn the world but that the world",
+        "In the beginning God created the heaven and the earth and the earth was without form",
+        "Jesus wept and the Jews said behold how he loved him and some of them said",
+        "The LORD is my shepherd I shall not want he maketh me to lie down" })
+    check(close and #close.answers == 3, "Finish the verse: endings like the right one")
+    -- suey starts a game now and then: the teaser, second
+    local seen_quiz = false
+    for _i = 1, 30 do
+        local l = Today.lines(texts, { now = tue }, math.random)
+        for k, line in ipairs(l) do if line.key == "quiz" then seen_quiz = k <= 2 end end
+    end
+    check(seen_quiz, "a quiz teaser among suey's lines")
+    for _, w in ipairs(texts.who_said) do
+        check(w[2] ~= w[3] and w[2] ~= w[4] and w[3] ~= w[4], "who said: three different people", w[1])
+    end
     check(Today.short_title("The King James Version of the Bible") == "KJV" and Today.short_title("The New King James Version (slim)") == "NKJV"
         and Today.short_title("பரிசுத்த வேதாகமம்") == "பரிசுத்த வேதாகமம்", "short Bible titles")
 end
