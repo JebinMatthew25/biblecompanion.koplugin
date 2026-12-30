@@ -294,6 +294,9 @@ function Today.module(plugin)
         G_reader_settings:saveSetting("biblecompanion_today_reward", done)
     end
 
+    -- the poses with nothing drawn at the top right corner of the picture
+    local PLAIN_POSES = { neutral = true, happy = true, sad = true, shy = true }
+
     local function critterImage(name, which)
         if not (Sprite and Paths) then return nil end
         for _, dir in ipairs({ DataStorage:getSettingsDir() .. "/simpleui/sui_critters/" .. name,
@@ -302,7 +305,7 @@ function Today.module(plugin)
                 local path = dir .. "/" .. m .. ".png"
                 if lfs.attributes(path, "mode") == "file" then
                     local ok, s = pcall(Sprite.new, Sprite, { path = path, max_w = ROW_H, max_h = ROW_H, shadow = true })
-                    if ok then return s end
+                    if ok then return s, m end
                 end
             end
         end
@@ -351,7 +354,7 @@ function Today.module(plugin)
     -- tap suey to talk
     local function stage(w)
         local root = InputContainer:new{ dimen = Geom:new{ w = w, h = ROW_H } }
-        local f, lines, critter, bubble_box
+        local f, lines, critter, critter_plain, bubble_box
         local function repaint() UIManager:setDirty("all", function() return "ui", root.dimen end) end
         local fill
 
@@ -362,7 +365,7 @@ function Today.module(plugin)
                 local ok = pcall(TalkWindow.open, {
                     opener = o.opener, opener_lines = 5, options = o.options, other = o.other,
                     anchor = Geom:new{ x = bubble_rect.x, y = bubble_rect.y, w = bubble_rect.w, h = bubble_rect.h },
-                    side = "left", critter_rect = critter and critter.dimen and Geom:new(critter.dimen) or nil,
+                    side = "left", critter_rect = critter_plain and critter.dimen and Geom:new(critter.dimen) or nil,
                     style = "smooth", unit = Screen:scaleBySize(2), scale = 1,
                     faces = { message = MSG_FACE, message_bold = true, answer = ANSWER_FACE },
                 })
@@ -490,8 +493,11 @@ function Today.module(plugin)
             local line = state.reply or lines[(state.index - 1) % math.max(1, #lines) + 1] or { text = "" }
             local tier = "neutral"
             if Mood then pcall(function() tier = TIER_MOOD[Mood.tier(Mood.read().score)] or "neutral" end) end
-            local sprite = critterImage(t.critter or "suey", line.mood or tier)
+            local sprite, shown = critterImage(t.critter or "suey", line.mood or tier)
             critter = sprite and tappable(sprite, talk) or nil
+            -- SimpleUI marks an open talk window with a "?" at the critter's top right
+            -- corner: only where the picture has nothing there (no "!", heart, Zz…)
+            critter_plain = PLAIN_POSES[shown] or false
             local sw = sprite and sprite:getSize().w + GAP or 0
             local bubble
             if Bubble then
