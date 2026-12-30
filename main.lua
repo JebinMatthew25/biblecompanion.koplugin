@@ -47,6 +47,10 @@ function BibleCompanion:init()
     })
     self.ui.menu:registerToMainMenu(self)
     if self.ui.rolling then self:initMarks() end
+    -- the "Today" section of SimpleUI's home screen (in the file browser, where it shows)
+    if not self.ui.document then
+        UIManager:nextTick(function() require("biblecompanion_today").register(self) end)
+    end
     if self.ui.highlight then
         -- a reference written in the selection, in any book: "Go to John 3:16"
         self.ui.highlight:addToHighlightDialog("11_go_to_reference", function(this)
@@ -500,6 +504,23 @@ function BibleCompanion:flashcardActions(card, close)
     return out
 end
 
+-- the texts of "Today" (SimpleUI's home screen), copied to the settings folder to edit
+function BibleCompanion:customiseToday()
+    local path = self.dir .. "/today.lua"
+    if lfs.attributes(path, "mode") ~= "file" then
+        util.makePath(self.dir)
+        local src = io.open(self.path .. "/biblecompanion_today_texts.lua")
+        local dst = src and io.open(path, "w")
+        if dst then dst:write(src:read("*a")); dst:close() end
+        if src then src:close() end
+    end
+    UIManager:show(InfoMessage:new{ text = T(_([[Edit suey's lines, the buttons and the verses of the day in:
+
+%1
+
+Any text editor will do (KOReader's own: open the file from the file browser). Changes show the next time the home screen is drawn.]]), path) })
+end
+
 -- ---------------------------------------------------------------- menu
 
 function BibleCompanion:addToMainMenu(menu_items)
@@ -508,12 +529,13 @@ function BibleCompanion:addToMainMenu(menu_items)
         sorting_hint = "tools",
         sub_item_table_func = function()
             local items = {
-                { text = _("Reflections"), callback = function() self:browseReflections() end, separator = true },
+                { text = _("Reflections"), callback = function() self:browseReflections() end },
+                { text = _("Today: customise texts"), callback = function() self:customiseToday() end, separator = true },
             }
-            local n_items = 1
             local bibles = self:bibleStore().settings.bibles
+            local mine = {}
             for k, b in pairs(bibles) do
-                items[#items + 1] = {
+                mine[#mine + 1] = {
                     text = (b.title or k) .. "  ·  " .. (b.format or "?"),
                     keep_menu_open = true,
                     callback = function(touchmenu)
@@ -525,11 +547,9 @@ function BibleCompanion:addToMainMenu(menu_items)
                     end,
                 }
             end
-            table.sort(items, function(x, y)
-                if (x.separator or false) ~= (y.separator or false) then return x.separator == true end
-                return x.text < y.text
-            end)
-            if #items == n_items then items[#items + 1] = { text = _("My Bibles: none yet (open a Bible and read a page)"), enabled = false } end
+            table.sort(mine, function(x, y) return x.text < y.text end)
+            for _i, it in ipairs(mine) do items[#items + 1] = it end
+            if #mine == 0 then items[#items + 1] = { text = _("My Bibles: none yet (open a Bible and read a page)"), enabled = false } end
             items[#items].separator = true
             items[#items + 1] = {
                 text = _("About"), keep_menu_open = true,

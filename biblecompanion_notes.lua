@@ -24,7 +24,6 @@ local VerticalSpan = require("ui/widget/verticalspan")
 local Screen = require("device").screen
 local _ = require("gettext")
 
-local Widget = require("ui/widget/widget")
 
 local MAX_NOTES = 6 -- more reflections: the newest, and "All (n)"
 
@@ -36,46 +35,23 @@ local function paper()
     return Blitbuffer.COLOR_GRAY_E, Blitbuffer.COLOR_GRAY_B
 end
 
--- A folded corner (the bottom right of a note): paints the page colour over the
--- corner and the fold under it.
-local Fold = Widget:extend{ size = 0 }
-function Fold:getSize() return Geom:new{ w = self.size, h = self.size } end
-function Fold:paintTo(bb, x, y)
-    local _paper, fold = paper()
-    for i = 0, self.size - 1 do
-        bb:paintRect(x + self.size - i, y + i, i, 1, Blitbuffer.COLOR_WHITE) -- cut corner
-        bb:paintRect(x, y + i, self.size - i, 1, fold) -- the fold
-    end
-end
-
 local paper_tab
--- Draws a small note peeking from the page edge at (x, y), w × h, folded at the top.
+-- Draws the small note peeking from the page edge at (x, y), w × h: a soft rounded
+-- rectangle, a shade deeper than a note's paper so it shows on the white page.
 paper_tab = function(bb, x, y, w, h)
-    -- a shade deeper than a note's paper, so it shows on the white page
-    local p, edge = Blitbuffer.COLOR_GRAY_C, Blitbuffer.COLOR_GRAY_7
-    if Screen:isColorEnabled() then
-        p, edge = Blitbuffer.ColorRGB32(0xF7, 0xD9, 0x4C, 0xFF), Blitbuffer.ColorRGB32(0xB8, 0x9A, 0x2E, 0xFF)
-    end
-    bb:paintRect(x, y, w, h, p)
-    bb:paintRect(x, y + h - 1, w, 1, edge)
-    -- the folded top corner
-    local f = math.min(w, math.floor(h / 3))
-    for i = 0, f - 1 do
-        bb:paintRect(x + w - f + i, y + i, f - i, 1, Blitbuffer.COLOR_WHITE)
-        bb:paintRect(x + w - f, y + i, i + 1, 1, edge)
-    end
+    local p = Screen:isColorEnabled() and Blitbuffer.ColorRGB32(0xF7, 0xD9, 0x4C, 0xFF) or Blitbuffer.COLOR_GRAY_B
+    bb:paintRoundedRect(x, y, w, h, p, math.floor(w / 2))
 end
 
--- one note: paper, a strip of tape on top, the text and the date; tap → callback
+-- one note: the text and the date on soft paper; tap → callback
 local function note(full_w, full_h, text, date, callback, big)
-    -- the paper, and a soft shadow at the right and bottom that lifts it off the page
+    -- a soft rounded paper with a light shadow at the right and bottom
     local sh = Screen:scaleBySize(3)
     local w, h = full_w - sh, full_h - sh
-    local pad = Screen:scaleBySize(10)
-    local tape_h = Screen:scaleBySize(10)
+    local pad, radius = Screen:scaleBySize(12), Screen:scaleBySize(10)
     local body = VerticalGroup:new{ align = "left" }
     local date_w = date and TextWidget:new{ text = date, face = Font:getFace("cfont", 13), fgcolor = Blitbuffer.COLOR_DARK_GRAY } or nil
-    local text_h = h - 2 * pad - tape_h - (date_w and date_w:getSize().h + pad / 2 or 0)
+    local text_h = h - 2 * pad - (date_w and date_w:getSize().h + pad / 2 or 0)
     table.insert(body, TextBoxWidget:new{
         text = text, width = w - 2 * pad, height = not big and text_h or nil, height_overflow_show_ellipsis = true,
         face = Font:getFace("cfont", big and 22 or 17), alignment = big and "center" or "left",
@@ -85,28 +61,16 @@ local function note(full_w, full_h, text, date, callback, big)
         table.insert(body, VerticalSpan:new{ width = pad / 2 })
         table.insert(body, date_w)
     end
-    local bg = paper()
     local sheet = FrameContainer:new{
-        width = w, height = h, bordersize = 0, radius = 0,
-        padding = pad, padding_top = pad + tape_h / 2,
-        background = bg,
-        big and CenterContainer:new{ dimen = Geom:new{ w = w - 2 * pad, h = h - 2 * pad - tape_h }, body } or body,
+        width = w, height = h, bordersize = 0, radius = radius, padding = pad, background = paper(),
+        big and CenterContainer:new{ dimen = Geom:new{ w = w - 2 * pad, h = h - 2 * pad }, body } or body,
     }
-    local tape = FrameContainer:new{
-        width = math.floor(w / 3), height = tape_h, bordersize = 0, padding = 0,
-        background = Blitbuffer.COLOR_GRAY_D,
-        VerticalSpan:new{ width = 0 },
-    }
-    tape.overlap_offset = { math.floor(w / 3), 0 }
-    local f = Screen:scaleBySize(22)
-    local fold = Fold:new{ size = f }
-    fold.overlap_offset = { w - f, h - f }
-    local shadow = FrameContainer:new{ width = w, height = h, bordersize = 0, padding = 0,
-        background = Blitbuffer.COLOR_GRAY_9, VerticalSpan:new{ width = 0 } }
+    local shadow = FrameContainer:new{ width = w, height = h, bordersize = 0, padding = 0, radius = radius,
+        background = Blitbuffer.COLOR_GRAY_B, VerticalSpan:new{ width = 0 } }
     shadow.overlap_offset = { sh, sh }
     local tile = InputContainer:new{
         dimen = Geom:new{ w = full_w, h = full_h },
-        OverlapGroup:new{ dimen = Geom:new{ w = full_w, h = full_h }, shadow, sheet, tape, fold },
+        OverlapGroup:new{ dimen = Geom:new{ w = full_w, h = full_h }, shadow, sheet },
     }
     tile.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = function() return tile.dimen end } } }
     function tile:onTap() callback(); return true end
@@ -150,11 +114,7 @@ function Notes:init()
         if i > 1 then table.insert(grid, VerticalSpan:new{ width = gap }) end
         table.insert(grid, row)
     end
-    -- plain white behind the notes (no border, no heading), so the page's letters
-    -- don't peek between them
-    local side = math.floor((sw - grid:getSize().w) / 2)
-    self.grid = FrameContainer:new{ bordersize = 0, padding = gap, padding_left = side, padding_right = side,
-        radius = 0, background = Blitbuffer.COLOR_WHITE, grid }
+    self.grid = grid
     self.dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh }
     self[1] = CenterContainer:new{ dimen = self.dimen, self.grid }
     -- a tap that no note took: close them all

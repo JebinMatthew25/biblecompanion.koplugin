@@ -188,6 +188,40 @@ do
     end
 end
 
+-- Today: the lines for the moment, Easter, the verse of the day
+do
+    local Today = require("biblecompanion_today")
+    local texts = Today.texts(nil)
+    local m, d = Today.easter(2026); local m2, d2 = Today.easter(2027); local m3, d3 = Today.easter(2025)
+    check(m == 4 and d == 5 and m2 == 3 and d2 == 28 and m3 == 4 and d3 == 20, "Easter", m, d, m2, d2, m3, d3)
+    local function first(at, f) f.now = at; return Today.lines(texts, f)[1] end
+    local xmas = os.time{ year = 2026, month = 12, day = 25, hour = 9 }
+    check(first(xmas, {}).text:find("Christmas"), "Christmas first")
+    local sunday = os.time{ year = 2026, month = 12, day = 27, hour = 9 }
+    check(first(sunday, { due = 3 }).text:find("Lord's day"), "Sunday")
+    local tue = os.time{ year = 2026, month = 12, day = 29, hour = 8 }
+    local l = first(tue, { due = 3 })
+    check(l.text == "3 verses are waiting for you." and l.mood == "curious", "due line filled", l.text)
+    check(first(tue, {}).text:find("morning"), "morning greeting")
+    check(first(os.time{ year = 2026, month = 12, day = 29, hour = 23 }, {}).mood == "sleepy", "night")
+    local lines = Today.lines(texts, { now = tue, newest = { ref = "John 3:16", days = 1 }, streak = 5, reviewed = true, due = 0 })
+    check(lines[1].text == "You wrote on John 3:16 yesterday. Still thinking about it?" and lines[3].text:find("5 days"), "reflected, streak", lines[1].text)
+    local good_friday = os.time{ year = 2026, month = 4, day = 3, hour = 9 }
+    check(first(good_friday, {}).text:find("finished"), "Good Friday")
+    check(Today.fill("{due} verses", {}) == nil, "a line with a missing value is skipped")
+    -- the verse: the same all day, a past reflection first, sometimes a verse being learned
+    local v1, v2 = Today.verse_ref(texts, tue, {}), Today.verse_ref(texts, tue + 3600, {})
+    check(v1 == v2 and Bible.parse_ref(v1), "verse of the day, the same all day", v1)
+    local past = { book = "JHN", chapter = 3, from = 16, to = 16 }
+    check(Today.verse_ref(texts, tue, {}, past) == past, "a reflection of this day comes first")
+    local learned, seen = { { book = "PSA", chapter = 23, from = 1, to = 1 } }, 0
+    for k = 0, 29 do if Today.verse_ref(texts, tue + k * 86400, learned) == learned[1] then seen = seen + 1 end end
+    check(seen >= 8 and seen <= 12, "a verse being learned about one day in three", seen)
+    local bad = {}
+    for _, ref in ipairs(texts.verses) do if not Bible.parse_ref(ref) then bad[#bad + 1] = ref end end
+    check(#bad == 0, "every listed verse reads as a reference", table.concat(bad, ", "))
+end
+
 -- references written in text
 do
     local function r(t) local x = Bible.parse_ref(t); return x and (x.book .. " " .. x.chapter .. ":" .. x.from .. "-" .. x.to) or "nil" end

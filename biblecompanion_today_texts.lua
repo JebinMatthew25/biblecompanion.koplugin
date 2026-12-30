@@ -20,6 +20,7 @@ return {
     on_this_day = { { "A year ago today you wrote on {ref}.", mood = "curious" } },
     back = { { "Welcome back! He never left you.", mood = "shy" }, { "{days} days! I missed you. So does His Word.", mood = "happy" } },
     sunday = { { "It's the Lord's day! What will you sing?", mood = "party" }, { "Sunday! A day to rest in Him.", mood = "happy" } },
+    due_one = { { "One verse is waiting for you.", mood = "curious" } },
     due = { { "{due} verses are waiting for you.", mood = "curious" }, { "Let's hide His Word in our hearts: {due} to go.", mood = "playful" } },
     reflected = { { "You wrote on {ref} {when}. Still thinking about it?", mood = "curious" } },
     streak = { { "{streak} days in the Word. Keep walking with Him!", mood = "love" }, { "{streak} days in a row! Faithful in little things.", mood = "cheer" } },

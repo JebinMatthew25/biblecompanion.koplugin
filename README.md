@@ -25,6 +25,19 @@ and, with the [Flashcards](../flashcards-koreader) plugin, learn verses by heart
   one per verse. A card's menu offers **Open in …** and its verse's **Reflections**;
   "Save + memorise" when writing a reflection also makes the card.
 
+- **Today** (with SimpleUI): a section for SimpleUI's home screen, placed like its own
+  sections.
+  - suey (SimpleUI's critter, its pictures and mood) says a line for the moment: the
+    church year, Sunday, verses due, a reflection you wrote, your streak, the time of
+    day. Tap suey for the next line. suey gets happier as you study and reflect.
+  - The verse of the day, from one of your Bibles: from a list of well-loved verses, a
+    verse you are learning, or one you reflected on this day in an earlier year. Tap it
+    for the popup.
+  - **Review** (with Flashcards) · **Reflect** · **Sing** (with Christian Songs: a
+    favourite song of the day).
+  - Every text is yours to change: Bible Companion → *Today: customise texts* copies
+    them to `koreader/settings/biblecompanion/today.lua`.
+
 ## Any Bible
 
 A Bible is recognised by the way it marks its verses. Each style is one file in
@@ -42,7 +55,8 @@ To support another Bible, add one file there.
 
 `koreader/settings/biblecompanion/`:
 - `bibles.lua`: My Bibles;
-- `reflections/<BOOK>.lua`: one file per Bible book (JHN.lua, PSA.lua, …).
+- `reflections/<BOOK>.lua`: one file per Bible book (JHN.lua, PSA.lua, …);
+- `today.lua`: your texts for Today, if you customised them.
 
 Nothing of a Bible's text is stored, except the words you quote in a reflection and the
 verses on your cards.
