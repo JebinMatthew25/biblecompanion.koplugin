@@ -96,7 +96,6 @@ function BibleCompanion:reflectionsOn(ref, text)
         }
     end
     UIManager:show(Notes:new{
-        title = T(_("Reflections on %1"), self:label(ref)),
         notes = notes,
         on_all = function()
             local menu
@@ -271,6 +270,18 @@ function BibleCompanion:exportReflections()
     f:write(Reflections.markdown(list, function(ref) return Bible.label(ref, "en") end, function(c) return Books.name(c, "en") end))
     f:close()
     UIManager:show(InfoMessage:new{ text = T(_("%1 reflections written to\n%2"), #list, path) })
+end
+
+-- the newest reflection, and one written on this day (month and day) in an earlier year
+function BibleCompanion:reflectionHighlights(now)
+    local newest, past
+    local md, year = os.date("%m-%d", now), tonumber(os.date("%Y", now))
+    for _i, r in ipairs(self:reflections():all(list_dir)) do
+        if not newest or (r.updated or 0) > (newest.updated or 0) then newest = r end
+        local c = r.created or 0
+        if os.date("%m-%d", c) == md and tonumber(os.date("%Y", c)) < year then past = r end
+    end
+    return newest, past
 end
 
 function BibleCompanion:onBibleCompanionReflections() self:browseReflections(); return true end

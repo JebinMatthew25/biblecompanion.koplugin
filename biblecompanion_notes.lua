@@ -1,10 +1,9 @@
 --[[--
-Reflections on a verse as sticky notes: a sheet over the page with a note per
-reflection (newest first, its text readable at once). Tap a note to
-open it; tap outside the sheet or the × to close.
+Reflections on a verse as sticky notes laid on the page: a note per reflection
+(newest first, its text readable at once). Tap a note to
+open it; a tap anywhere else closes them all.
 
-    Notes:new{ title = "John 3:16", notes = { { text, date, callback }, … },
-               on_new = function() … end }
+    Notes:new{ notes = { { text, date, callback }, … }, on_all = function() … end }
 --]]--
 
 local Blitbuffer = require("ffi/blitbuffer")
@@ -19,7 +18,6 @@ local InputContainer = require("ui/widget/container/inputcontainer")
 local OverlapGroup = require("ui/widget/overlapgroup")
 local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
-local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
@@ -69,7 +67,10 @@ paper_tab = function(bb, x, y, w, h)
 end
 
 -- one note: paper, a strip of tape on top, the text and the date; tap → callback
-local function note(w, h, text, date, callback, big)
+local function note(full_w, full_h, text, date, callback, big)
+    -- the paper, and a soft shadow at the right and bottom that lifts it off the page
+    local sh = Screen:scaleBySize(3)
+    local w, h = full_w - sh, full_h - sh
     local pad = Screen:scaleBySize(10)
     local tape_h = Screen:scaleBySize(10)
     local body = VerticalGroup:new{ align = "left" }
@@ -100,9 +101,12 @@ local function note(w, h, text, date, callback, big)
     local f = Screen:scaleBySize(22)
     local fold = Fold:new{ size = f }
     fold.overlap_offset = { w - f, h - f }
+    local shadow = FrameContainer:new{ width = w, height = h, bordersize = 0, padding = 0,
+        background = Blitbuffer.COLOR_GRAY_9, VerticalSpan:new{ width = 0 } }
+    shadow.overlap_offset = { sh, sh }
     local tile = InputContainer:new{
-        dimen = Geom:new{ w = w, h = h },
-        OverlapGroup:new{ dimen = Geom:new{ w = w, h = h }, sheet, tape, fold },
+        dimen = Geom:new{ w = full_w, h = full_h },
+        OverlapGroup:new{ dimen = Geom:new{ w = full_w, h = full_h }, shadow, sheet, tape, fold },
     }
     tile.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = function() return tile.dimen end } } }
     function tile:onTap() callback(); return true end
@@ -110,7 +114,6 @@ local function note(w, h, text, date, callback, big)
 end
 
 local Notes = InputContainer:extend{
-    title = nil,
     notes = nil, -- { { text, date, callback } }
     on_new = nil,
     on_all = nil, -- shown when there are more notes than fit
@@ -118,10 +121,10 @@ local Notes = InputContainer:extend{
 
 function Notes:init()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
-    local w = math.floor(sw * 0.92)
-    local gap = Screen:scaleBySize(12)
+    local w = math.floor(sw * 0.9)
+    local gap = Screen:scaleBySize(14)
     local cols = sw > sh and 3 or 2
-    local nw = math.floor((w - (cols + 1) * gap) / cols)
+    local nw = math.floor((w - (cols - 1) * gap) / cols)
     local nh = math.floor(nw * 0.85)
     -- the tiles: notes, then "All (n)" when needed, then "+ New"
     local tiles = {}
@@ -136,39 +139,35 @@ function Notes:init()
     if self.on_new then
         tiles[#tiles + 1] = note(nw, nh, _("+ New"), nil, function() UIManager:close(self); self.on_new() end, true)
     end
+    -- the notes alone on the page: no frame, no heading
     local grid = VerticalGroup:new{ align = "left" }
     for i = 1, #tiles, cols do
-        local row = HorizontalGroup:new{ HorizontalSpan:new{ width = gap } }
+        local row = HorizontalGroup:new{}
         for j = i, math.min(i + cols - 1, #tiles) do
+            if j > i then table.insert(row, HorizontalSpan:new{ width = gap }) end
             table.insert(row, tiles[j])
-            table.insert(row, HorizontalSpan:new{ width = gap })
         end
-        table.insert(grid, VerticalSpan:new{ width = gap })
+        if i > 1 then table.insert(grid, VerticalSpan:new{ width = gap }) end
         table.insert(grid, row)
     end
-    table.insert(grid, VerticalSpan:new{ width = gap })
-    local sheet = FrameContainer:new{
-        bordersize = Screen:scaleBySize(1), padding = 0, radius = Screen:scaleBySize(12),
-        background = Blitbuffer.COLOR_WHITE,
-        VerticalGroup:new{
-            TitleBar:new{ width = w, title = self.title, with_bottom_line = false,
-                close_callback = function() UIManager:close(self) end, show_parent = self },
-            grid,
-        },
-    }
-    self.sheet = sheet
+    -- plain white behind the notes (no border, no heading), so the page's letters
+    -- don't peek between them
+    local side = math.floor((sw - grid:getSize().w) / 2)
+    self.grid = FrameContainer:new{ bordersize = 0, padding = gap, padding_left = side, padding_right = side,
+        radius = 0, background = Blitbuffer.COLOR_WHITE, grid }
     self.dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh }
-    self[1] = CenterContainer:new{ dimen = self.dimen, sheet }
+    self[1] = CenterContainer:new{ dimen = self.dimen, self.grid }
+    -- a tap that no note took: close them all
     self.ges_events = { TapOutside = { GestureRange:new{ ges = "tap", range = self.dimen } } }
 end
 
-function Notes:onTapOutside(_, ges)
-    if not (self.sheet.dimen and ges.pos:intersectWith(self.sheet.dimen)) then UIManager:close(self) end
+function Notes:onTapOutside()
+    UIManager:close(self)
     return true
 end
 
-function Notes:onShow() UIManager:setDirty(self, "ui") end
-function Notes:onCloseWidget() UIManager:setDirty(nil, "ui", self.sheet.dimen) end
+function Notes:onShow() UIManager:setDirty(self, "ui", self.grid.dimen) end
+function Notes:onCloseWidget() UIManager:setDirty(nil, "ui", self.grid.dimen) end
 
 Notes.paper_tab = paper_tab
 return Notes
