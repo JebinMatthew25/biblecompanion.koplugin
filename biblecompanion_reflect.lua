@@ -7,7 +7,6 @@ Adds methods to the BibleCompanion plugin (main.lua).
 local ConfirmBox = require("ui/widget/confirmbox")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
-local ButtonDialog = require("ui/widget/buttondialog")
 local Menu = require("ui/widget/menu")
 local TextViewer = require("ui/widget/textviewer")
 local UIManager = require("ui/uimanager")
@@ -22,6 +21,7 @@ local Bible = require("biblecompanion_bible")
 local Books = require("biblecompanion_books")
 local Reflections = require("biblecompanion_reflections")
 local Notes = require("biblecompanion_notes")
+local Page = require("biblecompanion_page")
 local Md = require("biblecompanion_md")
 
 local function oneline(text, n)
@@ -227,9 +227,9 @@ end
 
 -- ---------------------------------------------------------------- the list
 
--- Reflections: a clean list (like KOReader's bookmarks). The menu icon at the top left
--- holds Search, Export and the view: List (one line each, newest first), Expanded (the
--- text of each, newest first) or By book (under book headings, in Bible order).
+-- Reflections, a page of its own: search and Export at the top, the view as chips: List
+-- (one line each, newest first), Expanded (the text of each) or By book (under book
+-- headings, in Bible order).
 local VIEWS = { { id = "list", text = _("List") }, { id = "expanded", text = _("Expanded") }, { id = "books", text = _("By book") } }
 
 function BibleCompanion:browseReflections(search)
@@ -256,47 +256,15 @@ function BibleCompanion:browseReflections(search)
         items[1] = { text = search and _("Nothing found.") or _("No reflections yet: select a verse and choose “Reflect”."), dim = true }
     end
     if self.reflection_menu then UIManager:close(self.reflection_menu) end
-    local menu
-    menu = Menu:new{
-        title = search and T(_("“%1” (%2)"), search, #list) or T(_("Reflections (%1)"), #list),
-        item_table = items,
-        is_borderless = true, is_popout = false, covers_fullscreen = true, title_bar_fm_style = true,
-        title_bar_left_icon = "appbar.menu",
-        single_line = view ~= "expanded",
-        items_max_lines = view == "expanded" and 6 or nil,
-        multilines_show_more_text = view == "expanded" or nil,
-        width = Screen:getWidth(), height = Screen:getHeight(),
-        close_callback = function() UIManager:close(menu); self.reflection_menu = nil end,
+    self.reflection_menu = Page:new{
+        title = _("Reflections") .. "  ·  " .. #list,
+        search = search, on_search = function(q) self:browseReflections(q) end,
+        actions = { { text = _("Export"), callback = function() self:exportReflections() end } },
+        chips = VIEWS, chip = view,
+        on_chip = function(id) G_reader_settings:saveSetting("biblecompanion_reflections_view", id); reopen() end,
+        items = items, expanded = view == "expanded",
     }
-    function menu.onLeftButtonTap()
-        local dialog
-        local view_row = {}
-        for _i, v in ipairs(VIEWS) do
-            view_row[#view_row + 1] = { text = (v.id == view and "✓ " or "") .. v.text, callback = function()
-                UIManager:close(dialog)
-                G_reader_settings:saveSetting("biblecompanion_reflections_view", v.id)
-                reopen()
-            end }
-        end
-        local top_row = { { text = _("Search…"), callback = function()
-            UIManager:close(dialog)
-            local input
-            input = InputDialog:new{ title = _("Search reflections"), input = search or "",
-                buttons = { {
-                    { text = _("Cancel"), id = "close", callback = function() UIManager:close(input) end },
-                    { text = _("Search"), is_enter_default = true, callback = function()
-                        local q = input:getInputText(); UIManager:close(input); self:browseReflections(q ~= "" and q or nil)
-                    end },
-                } } }
-            UIManager:show(input); input:onShowKeyboard()
-        end } }
-        if search then top_row[#top_row + 1] = { text = _("Show all"), callback = function() UIManager:close(dialog); self:browseReflections() end } end
-        top_row[#top_row + 1] = { text = _("Export"), callback = function() UIManager:close(dialog); self:exportReflections() end }
-        dialog = ButtonDialog:new{ buttons = { top_row, view_row } }
-        UIManager:show(dialog)
-    end
-    self.reflection_menu = menu
-    UIManager:show(menu)
+    UIManager:show(self.reflection_menu)
 end
 
 -- all reflections as one Markdown file in the home folder

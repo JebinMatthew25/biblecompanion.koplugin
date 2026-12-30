@@ -21,9 +21,9 @@ and, with the [Flashcards](../flashcards-koreader) plugin, learn verses by heart
   - Minimal Markdown: **bold**, *italic*, `# heading`, `- bullets` (indent to nest),
     `1.` lists, `> quotes`; line breaks and indentation stay as typed (family trees).
     The notes show it plainly (• bullets), the full reflection formatted.
-  - Menu → Bible Companion → Reflections (or the gesture *Bible: reflections*):
-    by book, newest first, with search, and **Export to Markdown**
-    (`reflections.md` in your home folder).
+  - **Reflections**, a page of its own (Bible Companion menu, the gesture *Bible:
+    reflections*, or a SimpleUI quick action): search, **Export** (Markdown, in your
+    home folder) and the view as chips: List, Expanded, By book.
 - **Verse cards** (with Flashcards): **Add to flashcards** on a verse makes a card with
   the reference on the front and the verse on the back. A passage can be one card or
   one per verse. A card's menu offers **Open in …** and its verse's **Reflections**;
