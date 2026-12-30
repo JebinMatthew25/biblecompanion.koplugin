@@ -87,6 +87,19 @@ To support another Bible, add one file there.
 Nothing of a Bible's text is stored, except the words you quote in a reflection and the
 verses on your cards.
 
+## Cloud sync
+
+Your reflections can be synced between devices (a Kindle and a phone, say) through
+KOReader's own cloud sync, the one Statistics uses: a WebDAV or Dropbox folder.
+
+1. Add the service once in Cloud storage (Menu → Tools → Cloud storage → Add service).
+2. In the Bible Companion menu, **Cloud sync** → choose the same folder on each device.
+3. **Sync now**, or **Sync** (a SimpleUI quick action, or a gesture: “Sync my data”).
+
+The folder is shared by Simple Flashcards, Bible Companion and Christian Songs, and
+**Sync** syncs all three. Each keeps its own file there (`biblecompanion-reflections.lua`). Changes are merged
+item by item: the newer edit wins, and what you delete on one device goes on the others.
+
 ## Tests
 
     luajit tests/run.lua [ta=bsi.epub] [tachapters=…] [kjv=pg10.epub] [nkjv=nkjv.epub]

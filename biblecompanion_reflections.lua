@@ -86,6 +86,30 @@ function M:remove(id)
     return true
 end
 
+-- for biblecompanion_sync: every reflection by id
+function M:syncData()
+    local records = {}
+    for _, b in ipairs(self:books()) do
+        for _, r in ipairs(self:book(b.code)) do records[r.id] = r end
+    end
+    return { records = records }
+end
+
+-- take synced reflections (replacing these)
+function M:applySyncData(data)
+    local codes = {}
+    for _, b in ipairs(self:books()) do codes[b.code], self.cache[b.code] = true, {} end
+    for _, r in pairs(data.records or {}) do
+        local code = r.ref and r.ref.book
+        if code then
+            self.cache[code] = codes[code] and self.cache[code] or {}
+            codes[code] = true
+            table.insert(self.cache[code], r)
+        end
+    end
+    for code in pairs(codes) do self:save(code) end
+end
+
 local function newest_first(a, b) return (a.updated or 0) > (b.updated or 0) end
 
 -- in Bible order: book, chapter, verse, then newest first

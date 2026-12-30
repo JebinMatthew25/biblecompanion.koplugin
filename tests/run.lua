@@ -312,6 +312,15 @@ do
     check(again:remove(a.id) and #R.open(dir):book("JHN") == 1, "remove")
     again:remove(again:all("Beginnings")[1].id)
     check(not io.open(dir .. "/GEN.lua"), "an empty book's file goes")
+    -- sync: reflections out and back (one removed, one new from another device)
+    local fresh = R.open(dir)
+    local data = fresh:syncData()
+    local left = next(data.records)
+    data.records[left] = nil
+    data.records["PSA-1-1"] = { id = "PSA-1-1", ref = { book = "PSA", chapter = 23, from = 1, to = 1 }, note = "Shepherd", created = 5, updated = 5 }
+    fresh:applySyncData(data)
+    local after = R.open(dir)
+    check(#after:all() == 1 and after:all()[1].note == "Shepherd" and not io.open(dir .. "/JHN.lua"), "sync: reflections applied", #after:all())
     os.execute("rm -rf '" .. dir .. "'")
 end
 

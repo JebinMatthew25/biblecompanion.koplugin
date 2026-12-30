@@ -31,6 +31,7 @@ local Screen = require("device").screen
 local TextViewer = require("ui/widget/textviewer")
 local LuaSettings = require("luasettings")
 local Bible = require("biblecompanion_bible")
+local Sync = require("biblecompanion_sync")
 
 local BibleCompanion = WidgetContainer:extend{
     name = "biblecompanion",
@@ -46,6 +47,7 @@ function BibleCompanion:init()
     Dispatcher:registerAction("biblecompanion_reflections", {
         category = "none", event = "BibleCompanionReflections", title = _("Bible: reflections"), general = true,
     })
+    Sync.registerActions()
     self.ui.menu:registerToMainMenu(self)
     if self.ui.rolling then self:initMarks() end
     -- the "Today" section of SimpleUI's home screen, and suey in its swipe-down panel
@@ -508,6 +510,21 @@ end
 
 -- ---------------------------------------------------------------- menu
 
+-- ---------------------------------------------------------------- cloud sync
+
+function BibleCompanion:onSyncMyDataNow() return Sync.all() end
+function BibleCompanion:onSyncMyData() self:sync() end
+
+-- the reflections, merged with the cloud folder's copy (see biblecompanion_sync.lua)
+function BibleCompanion:sync()
+    local refl = self:reflections()
+    Sync.sync{
+        ui = self.ui, file = self.dir .. "/cloud/biblecompanion-reflections.lua",
+        export = function() return refl:syncData() end,
+        import = function(data) refl:applySyncData(data) end,
+    }
+end
+
 function BibleCompanion:addToMainMenu(menu_items)
     menu_items.biblecompanion = {
         text = _("Bible Companion"),
@@ -568,6 +585,8 @@ function BibleCompanion:addToMainMenu(menu_items)
             table.sort(mine, function(x, y) return x.text < y.text end)
             for _i, it in ipairs(mine) do items[#items + 1] = it end
             if #mine == 0 then items[#items + 1] = { text = _("My Bibles: none yet (open a Bible and read a page)"), enabled = false } end
+            items[#items].separator = true
+            for _i, item in ipairs(Sync.menuItems(self.ui, function() self:sync() end)) do items[#items + 1] = item end
             items[#items].separator = true
             items[#items + 1] = {
                 text = _("About"), keep_menu_open = true,
