@@ -82,10 +82,10 @@ function BibleCompanion:reflectFromHighlight(hl)
 end
 
 -- the reflections on ref and "New reflection" (straight to writing when there are none)
-function BibleCompanion:reflectionsOn(ref, text)
+function BibleCompanion:reflectionsOn(ref, text, anchor)
     local existing = self:reflections():forRef(ref)
     if #existing == 0 then return self:editReflection(nil, ref, text) end
-    local function again() self:reflectionsOn(ref, text) end
+    local function again() self:reflectionsOn(ref, text, anchor) end
     local notes = {}
     for _i, r in ipairs(existing) do
         notes[#notes + 1] = {
@@ -96,7 +96,7 @@ function BibleCompanion:reflectionsOn(ref, text)
         }
     end
     UIManager:show(Notes:new{
-        notes = notes,
+        notes = notes, anchor = anchor,
         on_all = function()
             local menu
             menu = Menu:new{ title = T(_("Reflections on %1"), self:label(ref)), item_table = items_for(self, existing, again),
@@ -344,7 +344,9 @@ function BibleCompanion:paintTo(bb, x, y)
             if y0 then
                 -- a small note peeking from the page edge, beside the verse's first line
                 local line_h = boxes[1].h
-                local rect = { x = x + math.max(0, x0 - gap - w), y = y + y0, w = w, h = math.min(y1 - y0, math.floor(line_h * 1.3)), ref = r.ref }
+                local rect = { x = x + math.max(0, x0 - gap - w), y = y + y0, w = w, h = math.min(y1 - y0, math.floor(line_h * 1.3)), ref = r.ref,
+                    -- where the verse starts and ends, for the notes' pointer
+                    verse = { x = x + boxes[1].x, top = y + y0, bottom = y + y1 } }
                 Notes.paper_tab(bb, rect.x, rect.y, rect.w, rect.h)
                 table.insert(self.mark_rects, rect)
             end
@@ -356,7 +358,7 @@ function BibleCompanion:onMarkTap(ges)
     local slack = Screen:scaleBySize(20)
     for _i, m in ipairs(self.mark_rects or {}) do
         if math.abs(ges.pos.x - (m.x + m.w / 2)) <= slack and ges.pos.y >= m.y - slack / 2 and ges.pos.y <= m.y + m.h + slack / 2 then
-            self:reflectionsOn(m.ref)
+            self:reflectionsOn(m.ref, nil, m.verse)
             return true
         end
     end

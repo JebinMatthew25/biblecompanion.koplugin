@@ -16,7 +16,8 @@ and, with the [Flashcards](../flashcards-koreader) plugin, learn verses by heart
 - **Reflections:** select part of a verse → **Reflect**, and write.
   - They are kept by verse (John 3:16), so they show in every Bible.
   - A small sticky note peeks from the page edge beside each verse you have reflected
-    on, in every Bible; tap it to see that verse's reflections as notes (tap one to open it).
+    on, in every Bible; tap it to see that verse's reflections as notes laid by the
+    verse, pointing at it, each as big as its words (tap one to open it).
   - Menu → Bible Companion → Reflections (or the gesture *Bible: reflections*):
     by book, newest first, with search, and **Export to Markdown**
     (`reflections.md` in your home folder).
