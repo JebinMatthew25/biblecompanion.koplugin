@@ -93,14 +93,6 @@ end
 function BibleCompanion:bibles()
     if not self.bibles_file then
         self.bibles_file = LuaSettings:open(self.dir .. "/bibles.lua")
-        if next(self.bibles_file.data) == nil then
-            -- My Bibles of Verse Cards (the plugin this one grew out of), once
-            local ok, old = pcall(dofile, DataStorage:getSettingsDir() .. "/versecards/deck.lua")
-            if ok and type(old) == "table" and old.settings and old.settings.bibles then
-                self.bibles_file.data = old.settings.bibles
-                self:saveBibles()
-            end
-        end
     end
     return self.bibles_file.data
 end

@@ -27,24 +27,8 @@ function Today.texts(user_path)
     if ok and type(user) == "table" then
         for k, v in pairs(user) do texts[k] = v end
     end
-    -- lines that were corrected after a user may have copied them: the old wording,
-    -- when still there word for word, becomes the new one
-    local function fix(t)
-        for k, v in pairs(t) do
-            if type(v) == "string" and Today.RETIRED[v] then t[k] = Today.RETIRED[v]
-            elseif type(v) == "table" then fix(v) end
-        end
-    end
-    fix(texts)
     return texts
 end
-
-Today.RETIRED = {
-    ["All done today. Well done, good and faithful one!"] = "All done today. Thank God for His Word!",
-    ["{streak} days in a row! Faithful in little things."] = "{streak} days in a row! Little by little, His Word takes root.",
-    ["Faithful in little, faithful in much!"] = "Little by little, the Word takes root!",
-    ["Where two or three gather, He is there."] = "Worship at home is still worship!",
-}
 
 -- "{due} verses" with vars; nil when a value is missing
 function Today.fill(text, vars)

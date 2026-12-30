@@ -223,10 +223,6 @@ do
     local good_friday = os.time{ year = 2026, month = 4, day = 3, hour = 9 }
     check(first(good_friday, {}).text:find("finished"), "Good Friday")
     check(Today.fill("{due} verses", {}) == nil, "a line with a missing value is skipped")
-    local old = os.tmpname()
-    local f = io.open(old, "w"); f:write('return { done = { { "All done today. Well done, good and faithful one!", mood = "cheer" } } }'); f:close()
-    check(Today.texts(old).done[1][1] == "All done today. Thank God for His Word!", "a copied old line is corrected")
-    os.remove(old)
     -- the verse: the same all day, a past reflection first, sometimes a verse being learned
     local v1, v2 = Today.verse_ref(texts, tue, {}), Today.verse_ref(texts, tue + 3600, {})
     check(v1 == v2 and Bible.parse_ref(v1), "verse of the day, the same all day", v1)
