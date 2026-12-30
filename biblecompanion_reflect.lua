@@ -77,7 +77,8 @@ function BibleCompanion:reflectFromHighlight(hl)
         UIManager:show(InfoMessage:new{ text = T(_("Could not tell which verse this is: %1."), err) })
         return
     end
-    self:reflectionsOn(ref, text)
+    -- writing straight away; the verse's other reflections are its note on the page
+    self:editReflection(nil, ref, text)
 end
 
 -- the reflections on ref and "New reflection" (straight to writing when there are none)
@@ -97,7 +98,6 @@ function BibleCompanion:reflectionsOn(ref, text)
     UIManager:show(Notes:new{
         title = T(_("Reflections on %1"), self:label(ref)),
         notes = notes,
-        on_new = function() self:editReflection(nil, ref, text, again) end,
         on_all = function()
             local menu
             menu = Menu:new{ title = T(_("Reflections on %1"), self:label(ref)), item_table = items_for(self, existing, again),
@@ -277,7 +277,7 @@ function BibleCompanion:onBibleCompanionReflections() self:browseReflections(); 
 
 -- ---------------------------------------------------------------- the marks
 
--- A thin bar in the left margin beside each verse you have reflected on; tap it for
+-- A small note peeking from the left page edge beside each verse you reflected on; tap it for
 -- its reflections. Verses are found once per book opened (findVerse) and remembered.
 function BibleCompanion:initMarks()
     self.mark_xp, self.mark_rects = {}, {}
@@ -320,7 +320,7 @@ function BibleCompanion:paintTo(bb, x, y)
     if not book then return end
     local top = doc:getCurrentPos()
     local bottom = top + self.ui.view.visible_area.h
-    local w, gap = Screen:scaleBySize(3), Screen:scaleBySize(6)
+    local w, gap = Screen:scaleBySize(9), Screen:scaleBySize(3)
     for _i, r in ipairs(self:reflections():book(book)) do
         local span = self:markSpan(r)
         if span and doc:getPosFromXPointer(span[1]) <= bottom and doc:getPosFromXPointer(span[2]) >= top then
@@ -331,8 +331,10 @@ function BibleCompanion:paintTo(bb, x, y)
                 x0 = math.min(x0 or b.x, b.x)
             end
             if y0 then
-                local rect = { x = x + math.max(0, x0 - gap - w), y = y + y0, w = w, h = y1 - y0, ref = r.ref }
-                bb:paintRect(rect.x, rect.y, rect.w, rect.h, Blitbuffer.COLOR_DARK_GRAY)
+                -- a small note peeking from the page edge, beside the verse's first line
+                local line_h = boxes[1].h
+                local rect = { x = x + math.max(0, x0 - gap - w), y = y + y0, w = w, h = math.min(y1 - y0, math.floor(line_h * 1.3)), ref = r.ref }
+                Notes.paper_tab(bb, rect.x, rect.y, rect.w, rect.h)
                 table.insert(self.mark_rects, rect)
             end
         end
