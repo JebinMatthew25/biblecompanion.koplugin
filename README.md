@@ -1,7 +1,22 @@
 # Bible Companion for KOReader
 
 Your Bibles side by side: open a verse in another Bible, write reflections on verses,
-and, with the [Flashcards](../flashcards-koreader) plugin, learn verses by heart.
+and, with the [Flashcards](https://github.com/JebinMatthew25/flashcards-koreader) plugin, learn verses by heart.
+
+
+## Install
+
+Download `biblecompanion.koplugin-<version>.zip` from the [Releases](https://github.com/JebinMatthew25/bible-companion-koreader/releases),
+unzip it into `koreader/plugins/` (so you get `koreader/plugins/biblecompanion.koplugin/`), and restart
+KOReader. It works on any device KOReader runs on (Kindle, Kobo, Android, …).
+
+Works well with (all optional): [Flashcards](https://github.com/JebinMatthew25/flashcards-koreader)
+for verse cards, [Christian Songs](https://github.com/JebinMatthew25/open-christian-songs-koreader)
+for "Sing", and [SimpleUI](https://github.com/doctorhetfield-cmd/simpleui.koplugin) for the
+Today section, suey and quick actions.
+
+You bring your own Bible: any EPUB Bible whose verse style one of `formats/` knows
+(see below). Nothing of a Bible's text is included or sent anywhere.
 
 ## What it does
 
