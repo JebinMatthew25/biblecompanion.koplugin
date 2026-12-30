@@ -260,7 +260,7 @@ function Today.module(plugin)
     function M.getHeight() return ROW_H + 2 * GAP + VERSE_H + SOURCE_H end
 
     local function ui() return plugin.ui end
-    local function cards() local f = ui().flashcards; return f and f:getStore() end
+    local function cards() local f = ui().simpleflashcards; return f and f:getStore() end
     local function songs() return ui().christiansongs end
     local function pick(list) return list[math.random(#list)] end
 
@@ -462,7 +462,7 @@ function Today.module(plugin)
         -- the line's action: review, the reflection it speaks of, sing; else the next line
         local function act(line)
             local action = line.key and texts().actions and texts().actions[line.key]
-            if action == "review" and ui().flashcards then return ui().flashcards:review() end
+            if action == "review" and ui().simpleflashcards then return ui().simpleflashcards:review() end
             if action == "reflection" then
                 local r = (line.key == "on_this_day" and f.past or f.newest)
                 if r and r.r then return plugin:reflectionNote(r.r) end
@@ -474,7 +474,7 @@ function Today.module(plugin)
         local function more()
             local a = texts().answers
             local options = {}
-            if cards() then options[#options + 1] = { text = a.review, on_pick = function() ui().flashcards:review() end } end
+            if cards() then options[#options + 1] = { text = a.review, on_pick = function() ui().simpleflashcards:review() end } end
             if songs() then options[#options + 1] = { text = a.sing, on_pick = sing } end
             options[#options + 1] = { text = a.reflect, on_pick = function() plugin:browseReflections() end }
             options[#options + 1] = { text = a.game, on_pick = function() game() end }

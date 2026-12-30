@@ -125,9 +125,9 @@ function BibleCompanion:editReflection(r, ref, quote, on_saved, prompt)
         end },
     } }
     -- a new reflection on verses just read: learn them too (with Flashcards)
-    if not r and ref.verses and self.ui.flashcards then
+    if not r and ref.verses and self.ui.simpleflashcards then
         table.insert(buttons[1], 2, { text = _("Save + memorise"), callback = function()
-            if save() then self:offerCards(ref, function(specs) self.ui.flashcards:addCards(specs) end) end
+            if save() then self:offerCards(ref, function(specs) self.ui.simpleflashcards:addCards(specs) end) end
         end })
     end
     input = InputDialog:new{
