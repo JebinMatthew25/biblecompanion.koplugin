@@ -47,19 +47,16 @@ function BibleCompanion:init()
     Dispatcher:registerAction("biblecompanion_reflections", {
         category = "none", event = "BibleCompanionReflections", title = _("Bible: reflections"), general = true,
     })
-    Sync.registerActions()
+    Sync.registerActions(require("biblecompanion_page").registerQuickAction)
     require("biblecompanion_page").passMenuActions(self.ui) -- (our actions from SimpleUI's Launcher in the drop-down)
     self.ui.menu:registerToMainMenu(self)
     if self.ui.rolling then self:initMarks() end
     -- the "Today" section of SimpleUI's home screen, and suey in its swipe-down panel
     UIManager:nextTick(function()
         require("biblecompanion_today").register(self)
-        -- a quick action for SimpleUI (its public API)
-        local ok, QA = pcall(require, "features/sui_quickactions")
-        if ok and QA and QA.register then
-            QA.register{ id = "biblecompanion_reflections", label = _("Reflections"), kind = "dialog",
-                icon = "resources/icons/mdlight/edit.svg", execute = function() self:browseReflections() end }
-        end
+        -- a quick action for SimpleUI
+        require("biblecompanion_page").registerQuickAction{ id = "biblecompanion_reflections", label = _("Reflections"),
+            kind = "dialog", icon = "resources/icons/mdlight/edit.svg", execute = function() self:browseReflections() end }
     end)
     if self.ui.highlight then
         -- a reference written in the selection, in any book: "Go to John 3:16"
