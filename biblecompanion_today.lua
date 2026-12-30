@@ -520,7 +520,8 @@ function Today.module(plugin)
         local f = facts()
         local v = verseOfDay(f)
         -- the verse of the day, as a quote: centred, its source below
-        local text = v.text and ("“" .. v.text .. "”") or ""
+        -- no Bible known yet: say how the verse of the day comes
+        local text = v.text and ("“" .. v.text .. "”") or _("Open one of your Bibles and read a page: the verse of the day shows here.")
         local box = TextBoxWidget:new{ text = text, width = w, face = VERSE_FACE, alignment = "center" }
         if box:getSize().h > VERSE_H then
             box:free()
