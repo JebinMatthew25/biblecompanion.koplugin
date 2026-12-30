@@ -234,6 +234,37 @@ do
     local bad = {}
     for _, ref in ipairs(texts.verses) do if not Bible.parse_ref(ref) then bad[#bad + 1] = ref end end
     check(#bad == 0, "every listed verse reads as a reference", table.concat(bad, ", "))
+    for _, ref in ipairs(texts.which_book) do if not Bible.parse_ref(ref) then bad[#bad + 1] = ref end end
+    check(#bad == 0, "every Which book? verse reads as a reference", table.concat(bad, ", "))
+    -- talk: a Sunday exchange on Sundays (about half the time), any exchange otherwise
+    local seq = 0
+    local rand = function(n) seq = seq % 97 + 1; return (seq * 31) % n + 1 end
+    local sunday_seen, other_seen = false, false
+    math.randomseed(7)
+    for _ = 1, 20 do
+        local ex = Today.exchange(texts, { now = sunday }, math.random)
+        if ex.when == "sunday" then sunday_seen = true elseif ex.when == "any" then other_seen = true end
+        check(ex.when == "sunday" or ex.when == "any" or ex.when == "morning", "an exchange fitting Sunday morning", ex.when)
+    end
+    check(sunday_seen and other_seen, "Sunday's own exchange and general ones")
+    local tue_ex = Today.exchange(texts, { now = tue }, rand)
+    check(tue_ex.when ~= "sunday" and tue_ex.when ~= "night", "no Sunday or night exchange on a Tuesday morning", tue_ex.when)
+    check(Today.lines(texts, { now = tue, due = 2 })[1].key == "due", "a line knows its moment (for its action)")
+    -- games
+    local ws = Today.who_said(texts, rand)
+    check(#ws.answers == 3 and ws.question:find("“", 1, true), "Who said it?")
+    local found = false; for _, a in ipairs(ws.answers) do if a == ws.right then found = true end end
+    check(found, "the right one is among the answers")
+    local codes = {}; for n = 1, 66 do codes[n] = Books.by_number(n) end
+    local wb = Today.which_book(texts, rand, codes, function(c) return Books.name(c, "en") end)
+    local distinct = {}; for _, a in ipairs(wb.answers) do distinct[a] = true end
+    check(wb.ref and wb.right == Books.name(wb.ref.book, "en") and distinct[wb.right] and #wb.answers == 3, "Which book?", wb.right)
+    local fv = Today.finish(texts, rand, { "For God so loved the world that he gave his only begotten Son",
+        "The LORD is my shepherd I shall not want", "In the beginning God created the heaven and the earth", "Jesus wept" })
+    check(fv and #fv.answers == 3 and fv.question:find("Finish the verse", 1, true), "Finish the verse")
+    check(Today.finish(texts, rand, { "Jesus wept", "Pray without ceasing" }) == nil, "Finish the verse needs 3 verses")
+    check(Today.short_title("The King James Version of the Bible") == "KJV" and Today.short_title("The New King James Version (slim)") == "NKJV"
+        and Today.short_title("பரிசுத்த வேதாகமம்") == "பரிசுத்த வேதாகமம்", "short Bible titles")
 end
 
 -- references written in text

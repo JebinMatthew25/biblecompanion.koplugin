@@ -47,10 +47,8 @@ function BibleCompanion:init()
     })
     self.ui.menu:registerToMainMenu(self)
     if self.ui.rolling then self:initMarks() end
-    -- the "Today" section of SimpleUI's home screen (in the file browser, where it shows)
-    if not self.ui.document then
-        UIManager:nextTick(function() require("biblecompanion_today").register(self) end)
-    end
+    -- the "Today" section of SimpleUI's home screen, and suey in its swipe-down panel
+    UIManager:nextTick(function() require("biblecompanion_today").register(self) end)
     if self.ui.highlight then
         -- a reference written in the selection, in any book: "Go to John 3:16"
         self.ui.highlight:addToHighlightDialog("11_go_to_reference", function(this)
@@ -516,7 +514,16 @@ function BibleCompanion:addToMainMenu(menu_items)
         sub_item_table_func = function()
             local items = {
                 { text = _("Reflections"), callback = function() self:browseReflections() end },
-                { text = _("Today: customise texts"), callback = function() self:customiseToday() end, separator = true },
+                { text = _("Today: customise texts"), callback = function() self:customiseToday() end },
+                { text = _("suey in the swipe-down panel"),
+                  checked_func = function() return G_reader_settings:nilOrTrue("biblecompanion_panel_suey") end,
+                  callback = function()
+                      local on = not G_reader_settings:nilOrTrue("biblecompanion_panel_suey")
+                      G_reader_settings:saveSetting("biblecompanion_panel_suey", on)
+                      -- SimpleUI's own switch for the critter row of the panel
+                      local ok, Row = pcall(require, "modules/critter/sui_panel_row")
+                      if ok and Row.setEnabled and on then Row.setEnabled(true) end
+                  end, separator = true },
             }
             local bibles = self:bibles()
             local mine = {}

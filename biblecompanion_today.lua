@@ -54,10 +54,8 @@ function Today.easter(y)
     return month, (h + l - 7 * m + 114) % 31 + 1
 end
 
---[[ suey's lines for now, in order (the first is shown; a tap shows the next).
-     facts: now, due, streak, reviewed (today), days_away, newest = { ref, days },
-     past = { ref }, song. Returns { { text, mood }, … } ]]
-function Today.lines(texts, facts)
+-- the moments that are true now, the most special first
+function Today.moments(texts, facts)
     local t = os.date("*t", facts.now)
     local moments = {}
     local function add(key) moments[#moments + 1] = key end
@@ -76,22 +74,104 @@ function Today.lines(texts, facts)
     if (facts.streak or 0) >= 3 then add("streak") end
     if facts.reviewed and (facts.due or 0) == 0 then add("done") end
     add(t.hour < 5 and "night" or t.hour < 12 and "morning" or t.hour < 17 and "afternoon" or t.hour < 21 and "evening" or "night")
-    local vars = {
+    return moments
+end
+
+function Today.vars(facts)
+    return {
         due = facts.due, streak = facts.streak, days = facts.days_away, song = facts.song,
         ref = (facts.past or facts.newest or {}).ref,
         when = facts.newest and (facts.newest.days == 0 and "today" or "yesterday"),
     }
+end
+
+--[[ suey's lines for now, in order (the first is shown; a tap shows the next).
+     facts: now, due, streak, reviewed (today), days_away, newest = { ref, days },
+     past = { ref }, song. Returns { { text, mood, key }, … }; key: the moment. ]]
+function Today.lines(texts, facts)
+    local vars = Today.vars(facts)
     local out = {}
-    for _, key in ipairs(moments) do
+    for _, key in ipairs(Today.moments(texts, facts)) do
         local list = texts[key]
         if type(list) == "string" then list = { list } end
         for _, line in ipairs(type(list) == "table" and list or {}) do
             local text = Today.fill(type(line) == "table" and line[1] or line, key == "reflected" and
                 { ref = facts.newest.ref, when = vars.when } or vars)
-            if text then out[#out + 1] = { text = text, mood = type(line) == "table" and line.mood or nil } end
+            if text then out[#out + 1] = { text = text, mood = type(line) == "table" and line.mood or nil, key = key } end
         end
     end
     return out
+end
+
+-- a talk exchange for the moment (one of those for a moment that is true, else any)
+function Today.exchange(texts, facts, rand)
+    local now = {}
+    for _, key in ipairs(Today.moments(texts, facts)) do now[key] = true end
+    if now.due_one then now.due = true end
+    local fitting, any = {}, {}
+    for _, ex in ipairs(texts.talk or {}) do
+        if ex.when == "any" or not ex.when then any[#any + 1] = ex
+        elseif now[ex.when] then fitting[#fitting + 1] = ex end
+    end
+    -- a moment's own exchange about half of the time
+    local pool = (#fitting > 0 and (#any == 0 or rand(2) == 1)) and fitting or any
+    return pool[rand(#pool)]
+end
+
+function Today.shuffle(list, rand)
+    for i = #list, 2, -1 do
+        local j = rand(i)
+        list[i], list[j] = list[j], list[i]
+    end
+    return list
+end
+
+--[[ Game rounds: { question, answers = { … } (shuffled), right = the right answer },
+     plus what the screen needs. rand(n): 1..n ]]
+-- Who said it?
+function Today.who_said(texts, rand)
+    local list = texts.who_said or {}
+    if #list == 0 then return nil end
+    local item = list[rand(#list)]
+    return { question = Today.fill(texts.game.who_said, { quote = item[1] }), right = item[2],
+        answers = Today.shuffle({ item[2], item[3], item[4] }, rand) }
+end
+
+-- Which book? (the verse's words are read by the caller: round.ref) book_name(code)
+function Today.which_book(texts, rand, books, book_name)
+    local list = texts.which_book or {}
+    if #list == 0 then return nil end
+    local ref = require("biblecompanion_bible").parse_ref(list[rand(#list)])
+    if not ref then return nil end
+    local names, seen = { book_name(ref.book) }, { [ref.book] = true }
+    while #names < 3 do
+        local b = books[rand(#books)]
+        if not seen[b] then seen[b] = true; names[#names + 1] = book_name(b) end
+    end
+    return { question = texts.game.which_book, ref = ref, right = names[1], answers = Today.shuffle(names, rand) }
+end
+
+-- Finish the verse: verses = { "the whole text", … } (at least 3, of 6 words or more)
+function Today.finish(texts, rand, verses)
+    local usable = {}
+    for _, v in ipairs(verses) do
+        local words = {}
+        for w in v:gmatch("%S+") do words[#words + 1] = w end
+        if #words >= 6 then usable[#usable + 1] = words end
+    end
+    if #usable < 3 then return nil end
+    Today.shuffle(usable, rand)
+    local function ending(words)
+        local from = math.ceil(#words / 2) + 1
+        local tail = {}
+        for k = from, math.min(#words, from + 6) do tail[#tail + 1] = words[k] end
+        return table.concat(tail, " ") .. (#words > from + 6 and " …" or "")
+    end
+    local first = usable[1]
+    local start = table.concat(first, " ", 1, math.ceil(#first / 2))
+    local right = ending(first)
+    return { question = Today.fill(texts.game.finish, { start = start }), right = right,
+        answers = Today.shuffle({ right, ending(usable[2]), ending(usable[3]) }, rand) }
 end
 
 --[[ The verse of the day: a reflection of this day in an earlier year, else on some
@@ -111,9 +191,20 @@ end
 -- tier of SimpleUI's mood score → suey's picture
 local TIER_MOOD = { grumpy = "sad", meh = "neutral", okay = "neutral", happy = "happy", radiant = "love" }
 
+-- "The King James Version of the Bible" → "KJV"; a title without such words stays
+function Today.short_title(title)
+    local t = (title or ""):gsub("%b()", ""):gsub("^%s*[Tt]he%s+", ""):gsub("%s+of the Bible%s*$", ""):gsub("%s+$", "")
+    local initials = {}
+    for word in t:gmatch("%S+") do
+        if word:match("^%u") then initials[#initials + 1] = word:sub(1, 1) end
+    end
+    return #initials >= 2 and table.concat(initials) or t
+end
+
 function Today.module(plugin)
     local Blitbuffer = require("ffi/blitbuffer")
-    local Button = require("ui/widget/button")
+    local ButtonDialog = require("ui/widget/buttondialog")
+    local CenterContainer = require("ui/widget/container/centercontainer")
     local DataStorage = require("datastorage")
     local Font = require("ui/font")
     local FrameContainer = require("ui/widget/container/framecontainer")
@@ -123,35 +214,49 @@ function Today.module(plugin)
     local HorizontalSpan = require("ui/widget/horizontalspan")
     local InputContainer = require("ui/widget/container/inputcontainer")
     local TextBoxWidget = require("ui/widget/textboxwidget")
+    local TextWidget = require("ui/widget/textwidget")
     local UIManager = require("ui/uimanager")
     local VerticalGroup = require("ui/widget/verticalgroup")
     local VerticalSpan = require("ui/widget/verticalspan")
     local lfs = require("libs/libkoreader-lfs")
     local Screen = require("device").screen
     local Bible = require("biblecompanion_bible")
+    local Books = require("biblecompanion_books")
     local _ = require("gettext")
 
     -- SimpleUI's critter parts, when they are there
     local function try(name) local ok, m = pcall(require, name); return ok and m or nil end
     local Sprite, Bubble, Mood = try("modules/critter/sui_sprite"), try("modules/critter/sui_bubble"), try("modules/critter/sui_mood")
-    local Paths = try("infra/sui_paths")
+    local TalkWindow, Paths = try("modules/critter/sui_talk_window"), try("infra/sui_paths")
 
     local M = {
         id = "biblecompanion_today", name = _("Today (Bible Companion)"), category = "extras",
         enabled_key = "biblecompanion_today_enabled", default_on = true,
     }
     local user_texts = DataStorage:getSettingsDir() .. "/biblecompanion/today.lua"
-    local ROW_H, GAP, VERSE_FONT, BTN_H = Screen:scaleBySize(96), Screen:scaleBySize(8), 17, Screen:scaleBySize(40)
-    local verse_h = 2 * Font:getFace("cfont", VERSE_FONT).size * 1.4
+    local ROW_H, GAP = Screen:scaleBySize(96), Screen:scaleBySize(8)
+    local MSG_FACE, ANSWER_FACE = Font:getFace("cfont", 18), Font:getFace("cfont", 16)
+    local VERSE_FACE, SOURCE_FACE = Font:getFace("cfont", 18), Font:getFace("cfont", 14)
+    local VERSE_H = math.floor(3 * VERSE_FACE.size * 1.45)
+    local SOURCE_H = math.floor(SOURCE_FACE.size * 1.6)
 
-    function M.getHeight() return math.floor(ROW_H + GAP + verse_h + GAP + BTN_H) end
+    function M.getHeight() return ROW_H + 2 * GAP + VERSE_H + SOURCE_H end
 
     local function ui() return plugin.ui end
     local function cards() local f = ui().flashcards; return f and f:getStore() end
     local function songs() return ui().christiansongs end
+    local function pick(list) return list[math.random(#list)] end
+
+    -- the texts, read again only when the user's file changes
+    local texts_cache, texts_mtime
+    local function texts()
+        local mtime = lfs.attributes(user_texts, "modification") or 0
+        if mtime ~= texts_mtime then texts_cache, texts_mtime = Today.texts(user_texts), mtime end
+        return texts_cache
+    end
 
     -- what is true today
-    local function facts(texts)
+    local function facts()
         local now = os.time()
         local f = { now = now }
         local store = cards()
@@ -167,31 +272,32 @@ function Today.module(plugin)
         end
         local newest, past = plugin:reflectionHighlights(now)
         if newest then
-            f.newest = { ref = Bible.label(newest.ref, "en"), days = math.floor((now - (newest.updated or 0)) / 86400) }
+            f.newest = { ref = Bible.label(newest.ref, "en"), days = math.floor((now - (newest.updated or 0)) / 86400), r = newest }
         end
         if past then f.past = { ref = Bible.label(past.ref, "en"), r = past } end
         return f
     end
 
+    local function mood(delta, reward)
+        if not (Mood and delta and delta ~= 0) then return end
+        pcall(function() Mood.write(reward and Mood.reward(Mood.read(), delta) or Mood.applyChoice(Mood.read(), delta)) end)
+    end
+
     -- suey rejoices with you: SimpleUI's mood rises once a day for study and for writing
     local function reward(f)
-        if not Mood then return end
         local day = os.date("%Y-%m-%d")
         local done = G_reader_settings:readSetting("biblecompanion_today_reward") or {}
         if done.day ~= day then done = { day = day } end
-        local gain = 0
-        if f.reviewed and not done.reviewed then done.reviewed, gain = true, gain + 6 end
-        if f.newest and f.newest.days == 0 and not done.reflected then done.reflected, gain = true, gain + 4 end
-        if gain > 0 then pcall(function() Mood.write(Mood.reward(Mood.read(), gain)) end) end
+        if f.reviewed and not done.reviewed then done.reviewed = true; mood(6, true) end
+        if f.newest and f.newest.days == 0 and not done.reflected then done.reflected = true; mood(4, true) end
         G_reader_settings:saveSetting("biblecompanion_today_reward", done)
     end
 
-    local function critterImage(texts, mood)
+    local function critterImage(name, which)
         if not (Sprite and Paths) then return nil end
-        local name = texts.critter or "suey"
         for _, dir in ipairs({ DataStorage:getSettingsDir() .. "/simpleui/sui_critters/" .. name,
                 Paths.getPluginDir() .. "modules/critter/assets/" .. name }) do
-            for _, m in ipairs({ mood, "neutral" }) do
+            for _, m in ipairs({ which, "neutral" }) do
                 local path = dir .. "/" .. m .. ".png"
                 if lfs.attributes(path, "mode") == "file" then
                     local ok, s = pcall(Sprite.new, Sprite, { path = path, max_w = ROW_H, max_h = ROW_H, shadow = true })
@@ -201,119 +307,252 @@ function Today.module(plugin)
         end
     end
 
+    local function tappable(widget, callback)
+        local size = widget:getSize()
+        local t = InputContainer:new{ dimen = Geom:new{ w = size.w, h = size.h }, widget }
+        t.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = function() return t.dimen end } } }
+        function t:onTap() callback(); return true end
+        return t
+    end
+
     -- the verse of the day, read from one of your Bibles (the same all day)
-    local cache = {}
-    local function verseOfDay(texts, f)
+    local verse_cache = {}
+    local function verseOfDay(f)
         local day = os.date("%Y-%m-%d")
-        if cache.day == day then return cache end
-        cache = { day = day }
+        if verse_cache.day == day then return verse_cache end
+        verse_cache = { day = day }
         local learning = {}
         if cards() then
             for _, c in ipairs(cards():cards()) do
                 if (c.reviews or 0) > 0 and c.source and c.source.ref then learning[#learning + 1] = c.source.ref end
             end
         end
-        local ref = Today.verse_ref(texts, f.now, learning, f.past and f.past.r.ref)
+        local ref = Today.verse_ref(texts(), f.now, learning, f.past and f.past.r.ref)
         if type(ref) == "string" then ref = Bible.parse_ref(ref) end
         local bibles = plugin:availableBibles()
-        if not ref or #bibles == 0 then return cache end
+        if not ref or #bibles == 0 then return verse_cache end
         local bible = bibles[math.floor(f.now / 86400) % #bibles + 1]
         local passage = plugin:readPassage(bible, ref)
         local words = {}
         for _, v in ipairs(passage and passage.verses or {}) do words[#words + 1] = v.text end
-        cache.ref, cache.bible = ref, bible
-        cache.text = Bible.label(ref, bible.lang) .. " · " .. (#words > 0 and table.concat(words, " ") or "")
-        return cache
+        verse_cache.ref, verse_cache.bible = ref, bible
+        verse_cache.text = table.concat(words, " ")
+        verse_cache.source = "— " .. Bible.label(ref, bible.lang) .. " · " .. Today.short_title(bible.title)
+        return verse_cache
     end
 
-    local function tappable(widget, w, h, callback)
-        local t = InputContainer:new{ dimen = Geom:new{ w = w, h = h }, widget }
-        t.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = function() return t.dimen end } } }
-        function t:onTap() callback(); return true end
-        return t
-    end
+    -- ---------------------------------------------------------------- suey
 
-    -- the texts, read again only when the user's file changes
-    local texts_cache, texts_mtime
-    local function texts_now()
-        local mtime = lfs.attributes(user_texts, "modification") or 0
-        if mtime ~= texts_mtime then texts_cache, texts_mtime = Today.texts(user_texts), mtime end
-        return texts_cache
-    end
+    local state = { index = 1, reply = nil } -- the line shown; reply: suey's answer in the talk
 
-    function M.build(w)
-        local texts = texts_now()
-        local f = facts(texts)
-        reward(f)
-        local lines = Today.lines(texts, f)
-        local tier = "neutral"
-        if Mood then pcall(function() tier = TIER_MOOD[Mood.tier(Mood.read().score)] or "neutral" end) end
+    -- suey and the bubble, w wide: tap the bubble for its action (or the next line),
+    -- tap suey to talk
+    local function stage(w)
+        local root = InputContainer:new{ dimen = Geom:new{ w = w, h = ROW_H } }
+        local f, lines, critter, bubble_box
+        local function repaint() UIManager:setDirty("all", function() return "ui", root.dimen end) end
+        local fill
 
-        -- suey and the bubble; a tap shows the next line
-        local index = 1
-        local stage = InputContainer:new{ dimen = Geom:new{ w = w, h = ROW_H } }
-        local function fillStage()
-            local line = lines[(index - 1) % math.max(1, #lines) + 1] or { text = "" }
-            local sprite = critterImage(texts, line.mood or tier)
+        -- the conversation window, by SimpleUI's critter (or a plain dialog without it)
+        local function window(o)
+            local bubble_rect = bubble_box and bubble_box.dimen
+            if TalkWindow and bubble_rect and bubble_rect.x then
+                local ok = pcall(TalkWindow.open, {
+                    opener = o.opener, opener_lines = 5, options = o.options, other = o.other,
+                    anchor = Geom:new{ x = bubble_rect.x, y = bubble_rect.y, w = bubble_rect.w, h = bubble_rect.h },
+                    side = "left", critter_rect = critter and critter.dimen and Geom:new(critter.dimen) or nil,
+                    style = "smooth", unit = Screen:scaleBySize(2), scale = 1,
+                    faces = { message = MSG_FACE, message_bold = true, answer = ANSWER_FACE },
+                })
+                if ok then return end
+            end
+            local dialog
+            local rows = {}
+            for _, opt in ipairs(o.options) do
+                rows[#rows + 1] = { { text = opt.text, callback = function() UIManager:close(dialog); opt.on_pick() end } }
+            end
+            if o.other then rows[#rows + 1] = { { text = o.other.text, callback = function() UIManager:close(dialog); o.other.on_pick() end } } end
+            dialog = ButtonDialog:new{ title = o.opener, buttons = rows }
+            UIManager:show(dialog)
+        end
+
+        local function say(line) state.reply = line; fill(); repaint() end
+        local function nextLine() state.reply = nil; state.index = state.index + 1; fill(); repaint() end
+
+        local function sing()
+            local cs = songs()
+            if not cs then return end
+            local ids = cs:favouriteIds()
+            if #ids > 0 then cs:showSong(ids[math.floor(os.time() / 86400) % #ids + 1]) else cs:showSearch() end
+        end
+
+        local game -- (forward)
+        local function result(ok, answer)
+            local g = texts().game
+            local line = pick(ok and g.right or g.wrong)
+            if ok then mood(2) end
+            window{
+                opener = Today.fill(type(line) == "table" and line[1] or line, { answer = answer }),
+                options = {
+                    { text = g.again, on_pick = function() game() end },
+                    { text = g.enough, on_pick = function()
+                        local d = pick(g.done)
+                        say({ text = type(d) == "table" and d[1] or d, mood = type(d) == "table" and d.mood or "love" })
+                    end },
+                },
+            }
+        end
+        game = function()
+            local t = texts()
+            local kinds = { "who_said", "which_book" }
+            local verses = {}
+            if cards() then
+                for _, c in ipairs(cards():cards()) do if c.back and (c.reviews or 0) > 0 then verses[#verses + 1] = c.back end end
+            end
+            if #verses >= 3 then kinds[#kinds + 1] = "finish" end
+            local kind = pick(kinds)
+            local round, opener
+            if kind == "which_book" then
+                local bibles = plugin:availableBibles()
+                local bible = #bibles > 0 and pick(bibles)
+                local codes = {}
+                for n = 1, 66 do codes[n] = Books.by_number(n) end
+                round = bible and Today.which_book(t, math.random, codes, function(c) return Books.name(c, bible.lang) end)
+                local passage = round and plugin:readPassage(bible, round.ref)
+                if passage and passage.verses[1] then
+                    opener = round.question .. "\n“" .. passage.verses[1].text .. "”"
+                else
+                    round = nil
+                end
+            elseif kind == "finish" then
+                round = Today.finish(t, math.random, verses)
+            end
+            if not round then round = Today.who_said(t, math.random) end
+            if not round then return end
+            local options = {}
+            for _, a in ipairs(round.answers) do
+                options[#options + 1] = { text = a, on_pick = function() result(a == round.right, round.right) end }
+            end
+            window{ opener = opener or round.question, options = options }
+        end
+
+        local function question()
+            local v = verseOfDay(f)
+            if v.ref then plugin:editReflection(nil, v.ref, nil, nil, pick(texts().questions)) end
+        end
+
+        -- the line's action: review, the reflection it speaks of, sing; else the next line
+        local function act(line)
+            local action = line.key and texts().actions and texts().actions[line.key]
+            if action == "review" and ui().flashcards then return ui().flashcards:review() end
+            if action == "reflection" then
+                local r = (line.key == "on_this_day" and f.past or f.newest)
+                if r and r.r then return plugin:showReflection(r.r) end
+            end
+            if action == "sing" and songs() then return sing() end
+            nextLine()
+        end
+
+        local function more()
+            local a = texts().answers
+            local options = {}
+            if cards() then options[#options + 1] = { text = a.review, on_pick = function() ui().flashcards:review() end } end
+            if songs() then options[#options + 1] = { text = a.sing, on_pick = sing } end
+            options[#options + 1] = { text = a.reflect, on_pick = function() plugin:browseReflections() end }
+            options[#options + 1] = { text = a.game, on_pick = function() game() end }
+            options[#options + 1] = { text = a.question, on_pick = question }
+            window{ options = options, other = { text = a.another, on_pick = nextLine } }
+        end
+
+        local function talk()
+            local t = texts()
+            local ex = Today.exchange(t, f, math.random)
+            if not ex then return more() end
+            local vars = Today.vars(f)
+            local options = {}
+            for _, o in ipairs(ex.options or {}) do
+                options[#options + 1] = { text = o[1], on_pick = function()
+                    mood(o.delta)
+                    local r = o.reply or {}
+                    say({ text = Today.fill(r[1] or "", vars) or r[1], mood = r.mood })
+                end }
+            end
+            window{ opener = Today.fill(pick(ex.opener), vars) or ex.opener[1], options = options,
+                other = { text = t.answers.more, on_pick = more } }
+        end
+
+        fill = function()
+            local t = texts()
+            f = f or facts()
+            lines = lines or Today.lines(t, f)
+            local line = state.reply or lines[(state.index - 1) % math.max(1, #lines) + 1] or { text = "" }
+            local tier = "neutral"
+            if Mood then pcall(function() tier = TIER_MOOD[Mood.tier(Mood.read().score)] or "neutral" end) end
+            local sprite = critterImage(t.critter or "suey", line.mood or tier)
+            critter = sprite and tappable(sprite, talk) or nil
             local sw = sprite and sprite:getSize().w + GAP or 0
             local bubble
             if Bubble then
                 local ok, b = pcall(Bubble.build, {
                     w = w - sw, h = ROW_H, side = sprite and "left" or nil, message = line.text,
-                    msg_face = Font:getFace("cfont", 18), msg_bold = true,
-                    det_face = Font:getFace("cfont", 14), det_bold = false,
+                    msg_face = MSG_FACE, msg_bold = true, det_face = SOURCE_FACE, det_bold = false,
                     scale = 1, style = "smooth", unit = Screen:scaleBySize(2),
                 })
                 if ok then bubble = b end
             end
             bubble = bubble or FrameContainer:new{
                 width = w - sw, height = ROW_H, radius = Screen:scaleBySize(10), bordersize = Screen:scaleBySize(2),
-                TextBoxWidget:new{ text = line.text, width = w - sw - Screen:scaleBySize(24), face = Font:getFace("cfont", 18), bold = true },
+                TextBoxWidget:new{ text = line.text, width = w - sw - Screen:scaleBySize(24), face = MSG_FACE, bold = true },
             }
-            stage[1] = HorizontalGroup:new{ align = "center", sprite or HorizontalSpan:new{ width = 0 }, HorizontalSpan:new{ width = sprite and GAP or 0 }, bubble }
+            bubble_box = tappable(bubble, function() act(line) end)
+            root[1] = HorizontalGroup:new{ align = "center", critter or HorizontalSpan:new{ width = 0 },
+                HorizontalSpan:new{ width = sprite and GAP or 0 }, bubble_box }
         end
-        fillStage()
-        stage.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = function() return stage.dimen end } } }
-        function stage:onTap()
-            index = index + 1
-            fillStage()
-            UIManager:setDirty("all", function() return "ui", stage.dimen end)
-            return true
-        end
+        fill()
+        reward(f)
+        return root
+    end
+    Today.stage = stage
 
-        -- the verse of the day
-        local v = verseOfDay(texts, f)
-        local verse = TextBoxWidget:new{
-            text = v.text or "", width = w, height = math.floor(verse_h), height_overflow_show_ellipsis = true,
-            face = Font:getFace("cfont", VERSE_FONT),
+    function M.build(w)
+        local f = facts()
+        local v = verseOfDay(f)
+        -- the verse of the day, as a quote: centred, its source below
+        local text = v.text and ("“" .. v.text .. "”") or ""
+        local box = TextBoxWidget:new{ text = text, width = w, face = VERSE_FACE, alignment = "center" }
+        if box:getSize().h > VERSE_H then
+            box:free()
+            box = TextBoxWidget:new{ text = text, width = w, height = VERSE_H, height_overflow_show_ellipsis = true,
+                face = VERSE_FACE, alignment = "center" }
+        end
+        -- the verse and its source together, in the middle of their space
+        local verse = CenterContainer:new{ dimen = Geom:new{ w = w, h = VERSE_H + SOURCE_H },
+            VerticalGroup:new{ align = "center", box,
+                CenterContainer:new{ dimen = Geom:new{ w = w, h = SOURCE_H },
+                    TextWidget:new{ text = v.source or "", face = SOURCE_FACE, bold = true, max_width = w } } } }
+        return VerticalGroup:new{ align = "left",
+            stage(w),
+            VerticalSpan:new{ width = 2 * GAP },
+            tappable(verse, function() if v.ref then plugin:preview(v.ref, v.bible) end end),
         }
-        verse = tappable(verse, w, math.floor(verse_h), function() if v.ref then plugin:preview(v.ref, v.bible) end end)
-
-        -- the buttons
-        local buttons = {}
-        if cards() and (f.due or 0) > 0 then
-            buttons[#buttons + 1] = { Today.fill(texts.review or "Review {due}", f) or "Review", function() ui().flashcards:review() end }
-        end
-        buttons[#buttons + 1] = { texts.reflect or "Reflect", function() plugin:browseReflections() end }
-        if songs() then
-            buttons[#buttons + 1] = { texts.sing or "Sing", function()
-                local cs = songs()
-                local ids = cs:favouriteIds()
-                if #ids > 0 then cs:showSong(ids[math.floor(os.time() / 86400) % #ids + 1]) else cs:showSearch() end
-            end }
-        end
-        local row = HorizontalGroup:new{}
-        local bw = math.floor((w - GAP * (#buttons - 1)) / #buttons)
-        for i, b in ipairs(buttons) do
-            if i > 1 then table.insert(row, HorizontalSpan:new{ width = GAP }) end
-            table.insert(row, Button:new{ text = b[1], callback = b[2], width = bw, height = BTN_H,
-                bordersize = Screen:scaleBySize(1), radius = Screen:scaleBySize(8), text_font_size = 16 })
-        end
-
-        return VerticalGroup:new{ align = "left", stage, VerticalSpan:new{ width = GAP }, verse, VerticalSpan:new{ width = GAP }, row }
     end
 
     return M
+end
+
+-- the swipe-down panel's critter row: suey and its lines instead, while it is on
+function Today.patch_panel()
+    local ok, Row = pcall(require, "modules/critter/sui_panel_row")
+    if not (ok and type(Row) == "table" and Row.build) or Row._biblecompanion then return end
+    local original = Row.build
+    Row._biblecompanion = true
+    Row.build = function(touch_menu, refs, width, ...)
+        if Today.stage and G_reader_settings:nilOrTrue("biblecompanion_panel_suey") then
+            local fine, w = pcall(Today.stage, width)
+            if fine and w then return w end
+        end
+        return original(touch_menu, refs, width, ...)
+    end
 end
 
 -- registers the section with SimpleUI, when it is installed
@@ -321,6 +560,7 @@ function Today.register(plugin)
     local ok, Registry = pcall(require, "modules/moduleregistry")
     if not (ok and Registry and Registry.register) then return false end
     Registry.register(Today.module(plugin))
+    Today.patch_panel()
     return true
 end
 

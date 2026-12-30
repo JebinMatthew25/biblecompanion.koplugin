@@ -99,8 +99,9 @@ function BibleCompanion:reflectionsOn(ref, text, anchor)
     })
 end
 
--- write a new reflection (r = nil: on ref, quoting quote) or edit r
-function BibleCompanion:editReflection(r, ref, quote, on_saved)
+-- write a new reflection (r = nil: on ref, quoting quote) or edit r; prompt: a
+-- question shown above the text (from suey)
+function BibleCompanion:editReflection(r, ref, quote, on_saved, prompt)
     ref = r and r.ref or ref
     quote = r and r.quote or quote
     local input
@@ -130,7 +131,7 @@ function BibleCompanion:editReflection(r, ref, quote, on_saved)
     end
     input = InputDialog:new{
         title = (r and _("Edit reflection · ") or _("Reflect · ")) .. self:label(ref),
-        description = quote and quote ~= "" and ("“" .. oneline(quote, 200) .. "”") or nil,
+        description = prompt or (quote and quote ~= "" and ("“" .. oneline(quote, 200) .. "”")) or nil,
         input = r and r.note or "",
         allow_newline = true,
         fullscreen = true, condensed = true,

@@ -2,5 +2,5 @@ local _ = require("gettext")
 return {
     fullname = _("Bible Companion"),
     description = _([[Your Bibles side by side: open a verse in another Bible, write reflections on verses, and (with Flashcards) learn verses by heart.]]),
-    version = "1.7.1",
+    version = "1.8",
 }

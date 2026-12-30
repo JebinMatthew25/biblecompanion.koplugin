@@ -30,15 +30,19 @@ and, with the [Flashcards](../flashcards-koreader) plugin, learn verses by heart
   "Save + memorise" when writing a reflection also makes the card.
 
 - **Today** (with SimpleUI): a section for SimpleUI's home screen, placed like its own
-  sections.
-  - suey (SimpleUI's critter, its pictures and mood) says a line for the moment: the
-    church year, Sunday, verses due, a reflection you wrote, your streak, the time of
-    day. Tap suey for the next line. suey gets happier as you study and reflect.
-  - The verse of the day, from one of your Bibles: from a list of well-loved verses, a
-    verse you are learning, or one you reflected on this day in an earlier year. Tap it
-    for the popup.
-  - **Review** (with Flashcards) · **Reflect** · **Sing** (with Christian Songs: a
-    favourite song of the day).
+  sections, and suey in SimpleUI's swipe-down panel (menu: *suey in the swipe-down panel*).
+  - suey (SimpleUI's critter, its pictures, bubble, mood and talk window) says a line for
+    the moment: the church year, Sunday, verses due, a reflection you wrote, your streak,
+    the time of day.
+  - **Tap the bubble** for what the line is about: review your verses, open that
+    reflection, sing (a favourite song of the day); other lines: the next line.
+  - **Tap suey to talk**: a short exchange for the moment, your answer, its reply. "Let's
+    do something" offers: review, sing, write a reflection, a Bible game (*Which book?*
+    from your own Bible, *Who said it?*, *Finish the verse* from your cards), a question
+    to reflect on, another word. Your answers and games move suey's mood.
+  - The verse of the day, as a quote with its source (from one of your Bibles: a list of
+    well-loved verses, a verse you are learning, or one you reflected on this day in an
+    earlier year). Tap it for the popup.
   - Every text is yours to change: Bible Companion → *Today: customise texts* copies
     them to `koreader/settings/biblecompanion/today.lua`.
 

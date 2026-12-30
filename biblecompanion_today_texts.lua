@@ -30,10 +30,139 @@ return {
     evening = { { "Good evening! Count His blessings today.", mood = "happy" }, { "In peace I will lie down; You alone keep me safe.", mood = "sleepy" } },
     night = { { "Rest now. He gives His beloved sleep.", mood = "sleepy" }, { "He who keeps you does not slumber.", mood = "sleepy" } },
 
-    -- the buttons
-    review = "Review {due}",
-    reflect = "Reflect",
-    sing = "Sing",
+    -- what a tap on the bubble does for a line of that moment: review (your cards),
+    -- reflection (opens the one it speaks of), sing (a favourite song, or the songbook);
+    -- other lines: the next line
+    actions = { due = "review", due_one = "review", reflected = "reflection", on_this_day = "reflection", sunday = "sing" },
+
+    -- Tap suey to talk. An exchange: when (any, morning, afternoon, evening, night,
+    -- sunday, due, done, streak, back), opener (one is picked), and answers:
+    -- { "your answer", delta = mood change, reply = { "suey's reply", mood = … } }.
+    talk = {
+        { when = "any", opener = { "How was your day with Him?", "How is your heart today?" },
+          options = {
+            { "Good, He was close", delta = 2, reply = { "Then let's thank Him for it!", mood = "love" } },
+            { "Busy, I forgot Him a bit", delta = 1, reply = { "He didn't forget you. Come sit a while.", mood = "shy" } },
+            { "Hard, honestly", delta = 1, reply = { "Cast it on Him. He cares for you.", mood = "love" } } } },
+        { when = "any", opener = { "What are you thankful for today?" },
+          options = {
+            { "My family", delta = 2, reply = { "Every good gift is from above!", mood = "happy" } },
+            { "His Word", delta = 2, reply = { "Me too. I nap on it every day.", mood = "playful" } },
+            { "Can't think of one", delta = 0, reply = { "You woke up, and He loves you. That's two!", mood = "cheer" } } } },
+        { when = "any", opener = { "Do you have a favourite verse?" },
+          options = {
+            { "John 3:16", delta = 2, reply = { "The whole gospel in one verse!", mood = "love" } },
+            { "Something in Psalms", delta = 2, reply = { "David wrote songs. I just purr.", mood = "playful" } },
+            { "Too many to choose", delta = 1, reply = { "Best answer there is!", mood = "cheer" } } } },
+        { when = "any", opener = { "Who are you praying for?" },
+          options = {
+            { "My family", delta = 2, reply = { "Name them to Him, one by one.", mood = "love" } },
+            { "My friends", delta = 2, reply = { "A friend who prays is a gift.", mood = "happy" } },
+            { "I should pray more", delta = 1, reply = { "Start small. He loves to hear you.", mood = "shy" } } } },
+        { when = "any", opener = { "Did you know I sleep on the Psalms?" },
+          options = {
+            { "Comfy?", delta = 1, reply = { "Very. Psalm 4:8 is my pillow.", mood = "sleepy" } },
+            { "Which one?", delta = 1, reply = { "The 23rd. Green pastures!", mood = "happy" } },
+            { "Off the Bible!", delta = -1, reply = { "Fine. I'll sit on Leviticus.", mood = "grumpy" } } } },
+        { when = "morning", opener = { "Morning! Have you talked to Him yet?" },
+          options = {
+            { "Yes, first thing", delta = 2, reply = { "Best start there is. Mercies new!", mood = "cheer" } },
+            { "Not yet", delta = 1, reply = { "I'll wait right here while you do.", mood = "shy" } },
+            { "Later", delta = 0, reply = { "He'll be there. He always is.", mood = "neutral" } } } },
+        { when = "evening", opener = { "What did God show you today?" },
+          options = {
+            { "Something good", delta = 2, reply = { "Write it down before it slips away!", mood = "curious" } },
+            { "Nothing much", delta = 0, reply = { "Look again. He's in the small things.", mood = "curious" } } } },
+        { when = "night", opener = { "Sleepy? Me too.", "Long day?" },
+          options = {
+            { "Time to rest", delta = 1, reply = { "In peace you'll lie down. Good night!", mood = "sleepy" } },
+            { "One more chapter", delta = 2, reply = { "His Word makes the best pillow.", mood = "happy" } },
+            { "Can't sleep", delta = 1, reply = { "He who keeps you never sleeps. Rest in that.", mood = "love" } } } },
+        { when = "sunday", opener = { "Going to church today?" },
+          options = {
+            { "Yes!", delta = 2, reply = { "Sing loud for me. I can't hold a tune.", mood = "party" } },
+            { "Watching online", delta = 1, reply = { "Where two or three gather, He is there.", mood = "happy" } },
+            { "Not today", delta = 0, reply = { "Then let's worship here, you and me.", mood = "shy" } } } },
+        { when = "due", opener = { "Your verses miss you." },
+          options = {
+            { "Why memorise?", delta = 1, reply = { "Hidden in the heart, ready when needed.", mood = "curious" } },
+            { "Is it hard for you?", delta = 0, reply = { "Cats forget fast. I practise daily!", mood = "playful" } } } },
+        { when = "streak", opener = { "{streak} days in a row! How does it feel?" },
+          options = {
+            { "Good!", delta = 2, reply = { "Faithful in little, faithful in much!", mood = "cheer" } },
+            { "Hard to keep up", delta = 1, reply = { "It's no race. Just walk with Him today.", mood = "love" } } } },
+        { when = "back", opener = { "There you are! I kept your place." },
+          options = {
+            { "Sorry I was away", delta = 1, reply = { "No need. His door is always open. Mine too.", mood = "love" } },
+            { "Missed you too", delta = 2, reply = { "Purr. Let's open the Word together.", mood = "happy" } } } },
+    },
+
+    -- the last row of the talk, and what it offers
+    answers = {
+        more = "Let's do something",
+        another = "Another word",
+        review = "Review my verses",
+        sing = "Sing with me",
+        reflect = "Write a reflection",
+        game = "Play a Bible game",
+        question = "Ask me a question",
+    },
+
+    -- the games
+    game = {
+        which_book = "Which book is this from?",
+        who_said = "Who said: “{quote}”?",
+        finish = "Finish the verse: “{start} …”",
+        right = { { "Right! {answer}.", mood = "cheer" }, { "Yes! You know your Bible.", mood = "party" } },
+        wrong = { { "Not quite: it's {answer}.", mood = "surprised" }, { "So close! It's {answer}.", mood = "shy" } },
+        again = "Another one",
+        enough = "That's enough",
+        done = { { "Thanks for playing! Keep the Word close.", mood = "love" } },
+    },
+    -- answering opens a reflection on the verse of the day
+    questions = {
+        "What are you thankful for today?", "Where did you see God this week?",
+        "What worry can you give Him today?", "Who could you encourage today?",
+        "What is God teaching you lately?", "What does today's verse ask of you?",
+    },
+    -- Which book? (the verse's words come from your Bible)
+    which_book = {
+        "Genesis 1:1", "Exodus 20:3", "Joshua 1:9", "Ruth 1:16", "1 Samuel 16:7", "Psalm 23:1",
+        "Psalm 119:105", "Proverbs 3:5", "Ecclesiastes 3:1", "Isaiah 40:31", "Isaiah 53:5",
+        "Jeremiah 29:11", "Lamentations 3:22", "Micah 6:8", "Habakkuk 3:17", "Matthew 5:9",
+        "Matthew 6:33", "Matthew 11:28", "Mark 10:45", "Luke 2:11", "Luke 15:7", "John 3:16",
+        "John 11:35", "John 14:6", "Acts 1:8", "Romans 5:8", "Romans 8:28", "1 Corinthians 13:4",
+        "2 Corinthians 5:17", "Galatians 5:22", "Ephesians 2:8", "Philippians 4:13", "Hebrews 11:1",
+        "James 1:22", "1 John 4:8", "Revelation 21:4",
+    },
+    -- Who said it? { saying, the one who said it, two others }
+    who_said = {
+        { "Here am I; send me.", "Isaiah", "Jeremiah", "Samuel" },
+        { "Speak; for thy servant heareth.", "Samuel", "Elijah", "Isaiah" },
+        { "As for me and my house, we will serve the LORD.", "Joshua", "Moses", "Caleb" },
+        { "Whither thou goest, I will go.", "Ruth", "Naomi", "Esther" },
+        { "If I perish, I perish.", "Esther", "Ruth", "Deborah" },
+        { "The LORD is my shepherd; I shall not want.", "David", "Solomon", "Asaph" },
+        { "I know that my redeemer liveth.", "Job", "David", "Isaiah" },
+        { "Thou art the Christ, the Son of the living God.", "Peter", "John", "Andrew" },
+        { "My Lord and my God.", "Thomas", "Peter", "John" },
+        { "Lord, remember me when thou comest into thy kingdom.", "The thief on the cross", "Peter", "The centurion" },
+        { "Truly this was the Son of God.", "The centurion", "Pilate", "Nicodemus" },
+        { "What is truth?", "Pilate", "Herod", "Caiaphas" },
+        { "Behold the Lamb of God.", "John the Baptist", "Peter", "Andrew" },
+        { "Be it unto me according to thy word.", "Mary", "Elizabeth", "Anna" },
+        { "Whereas I was blind, now I see.", "The man born blind", "Bartimaeus", "Paul" },
+        { "Lord, I believe; help thou mine unbelief.", "A father in need", "Thomas", "Peter" },
+        { "I can do all things through Christ.", "Paul", "Peter", "Timothy" },
+        { "Am I my brother's keeper?", "Cain", "Abel", "Esau" },
+        { "Ye thought evil against me; but God meant it unto good.", "Joseph", "Jacob", "Judah" },
+        { "The LORD gave, and the LORD hath taken away.", "Job", "David", "Naomi" },
+        { "Let my people go.", "Moses", "Aaron", "Joshua" },
+        { "How long halt ye between two opinions?", "Elijah", "Elisha", "Samuel" },
+        { "Lord, to whom shall we go? thou hast the words of eternal life.", "Peter", "John", "Thomas" },
+        { "I am the way, the truth, and the life.", "Jesus", "Paul", "Peter" },
+        { "Silver and gold have I none.", "Peter", "Paul", "John" },
+    },
 
     -- the verse of the day: one of these, a verse you are learning, or one you
     -- reflected on this day in an earlier year; shown from one of your Bibles
