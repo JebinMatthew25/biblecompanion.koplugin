@@ -24,13 +24,13 @@ local Widget = require("ui/widget/widget")
 local Screen = require("device").screen
 local _ = require("gettext")
 
-local INK = Blitbuffer.COLOR_DARK_GRAY
-local SHADOW = true -- a light shadow at the right and bottom of each note
+local INK = Blitbuffer.COLOR_BLACK
+local SHADOW = false -- a light shadow at the right and bottom of each note (off: clean lines)
 
 local S = {} -- sizes, scaled to the screen
 local function sizes()
     S.pad, S.gap, S.radius = Screen:scaleBySize(10), Screen:scaleBySize(10), Screen:scaleBySize(8)
-    S.border, S.shadow, S.caret = math.max(1, Screen:scaleBySize(1.5)), SHADOW and Screen:scaleBySize(3) or 0, Screen:scaleBySize(10)
+    S.border, S.shadow, S.caret = math.max(1, Screen:scaleBySize(1)), SHADOW and Screen:scaleBySize(3) or 0, Screen:scaleBySize(10)
     S.margin = Screen:scaleBySize(12)
     S.min_w = Screen:scaleBySize(110)
     S.max_w = Screen:getWidth() - 2 * S.margin - S.shadow
@@ -60,7 +60,7 @@ local function natural_height(w, text, date)
     return math.ceil(h + 2 * (S.pad + S.border))
 end
 
--- a note w × h: white paper, a thin rounded outline, a light shadow
+-- a note w × h: white paper with a thin rounded outline
 local function note(w, h, text, date, callback)
     local inner = w - 2 * (S.pad + S.border)
     local text_h = h - 2 * (S.pad + S.border) - (date and (S.pad / 2 + DATE_FACE.size * 1.4) or 0)
