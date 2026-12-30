@@ -18,6 +18,7 @@ local ConfirmBox = require("ui/widget/confirmbox")
 local DataStorage = require("datastorage")
 local Dispatcher = require("dispatcher")
 local InfoMessage = require("ui/widget/infomessage")
+local InputDialog = require("ui/widget/inputdialog")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local lfs = require("libs/libkoreader-lfs")
@@ -48,7 +49,15 @@ function BibleCompanion:init()
     self.ui.menu:registerToMainMenu(self)
     if self.ui.rolling then self:initMarks() end
     -- the "Today" section of SimpleUI's home screen, and suey in its swipe-down panel
-    UIManager:nextTick(function() require("biblecompanion_today").register(self) end)
+    UIManager:nextTick(function()
+        require("biblecompanion_today").register(self)
+        -- a quick action for SimpleUI (its public API)
+        local ok, QA = pcall(require, "features/sui_quickactions")
+        if ok and QA and QA.register then
+            QA.register{ id = "biblecompanion_reflections", label = _("Reflections"), kind = "dialog",
+                icon = "resources/icons/mdlight/edit.svg", execute = function() self:browseReflections() end }
+        end
+    end)
     if self.ui.highlight then
         -- a reference written in the selection, in any book: "Go to John 3:16"
         self.ui.highlight:addToHighlightDialog("11_go_to_reference", function(this)
@@ -515,6 +524,9 @@ function BibleCompanion:addToMainMenu(menu_items)
             local items = {
                 { text = _("Reflections"), callback = function() self:browseReflections() end },
                 { text = _("Today: customise texts"), callback = function() self:customiseToday() end },
+                { text = _("Today: a new verse every hour"),
+                  checked_func = function() return G_reader_settings:isTrue("biblecompanion_verse_hourly") end,
+                  callback = function() G_reader_settings:flipNilOrFalse("biblecompanion_verse_hourly") end },
                 { text = _("suey in the swipe-down panel"),
                   checked_func = function() return G_reader_settings:nilOrTrue("biblecompanion_panel_suey") end,
                   callback = function()
@@ -532,11 +544,32 @@ function BibleCompanion:addToMainMenu(menu_items)
                     text = (b.title or k) .. "  ·  " .. (b.format or "?"),
                     keep_menu_open = true,
                     callback = function(touchmenu)
-                        UIManager:show(ConfirmBox:new{
-                            text = T(_("Forget %1 as a Bible? It is noticed again when you read it."), b.title or k),
-                            ok_text = _("Forget"),
-                            ok_callback = function() bibles[k] = nil; self:saveBibles(); touchmenu:backToUpperMenu() end,
-                        })
+                        local dialog
+                        dialog = ButtonDialog:new{ title = (b.title or k) .. "\n" .. k, buttons = { {
+                            { text = _("Rename"), callback = function()
+                                UIManager:close(dialog)
+                                local input
+                                input = InputDialog:new{ title = _("Name of this Bible"), input = b.title or k,
+                                    buttons = { {
+                                        { text = _("Cancel"), id = "close", callback = function() UIManager:close(input) end },
+                                        { text = _("Save"), is_enter_default = true, callback = function()
+                                            local name = input:getInputText():gsub("^%s+", ""):gsub("%s+$", "")
+                                            UIManager:close(input)
+                                            if name ~= "" then b.title = name; self:saveBibles(); touchmenu:updateItems() end
+                                        end },
+                                    } } }
+                                UIManager:show(input); input:onShowKeyboard()
+                            end },
+                            { text = _("Forget"), callback = function()
+                                UIManager:close(dialog)
+                                UIManager:show(ConfirmBox:new{
+                                    text = T(_("Forget %1 as a Bible? It is noticed again when you read it."), b.title or k),
+                                    ok_text = _("Forget"),
+                                    ok_callback = function() bibles[k] = nil; self:saveBibles(); touchmenu:backToUpperMenu() end,
+                                })
+                            end },
+                        } } }
+                        UIManager:show(dialog)
                     end,
                 }
             end

@@ -177,9 +177,10 @@ end
 --[[ The verse of the day: a reflection of this day in an earlier year, else on some
      days a verse being learned, else one of texts.verses; the same all day.
      Returns a reference text ("Psalm 23:1") or a ref table. ]]
-function Today.verse_ref(texts, now, learning, past)
+function Today.verse_ref(texts, now, learning, past, hourly)
     if past then return past end
-    local day = math.floor((now + 19800) / 86400) -- whole days (any fixed offset will do)
+    -- whole days, or hours (any fixed offset will do)
+    local day = math.floor((now + 19800) / (hourly and 3600 or 86400))
     if learning and #learning > 0 and day % 3 == 0 then return learning[day % #learning + 1] end
     local list = texts.verses or {}
     if #list == 0 then return nil end
@@ -318,7 +319,8 @@ function Today.module(plugin)
     -- the verse of the day, read from one of your Bibles (the same all day)
     local verse_cache = {}
     local function verseOfDay(f)
-        local day = os.date("%Y-%m-%d")
+        local hourly = G_reader_settings:isTrue("biblecompanion_verse_hourly")
+        local day = os.date(hourly and "%Y-%m-%d %H" or "%Y-%m-%d")
         if verse_cache.day == day then return verse_cache end
         verse_cache = { day = day }
         local learning = {}
@@ -327,11 +329,11 @@ function Today.module(plugin)
                 if (c.reviews or 0) > 0 and c.source and c.source.ref then learning[#learning + 1] = c.source.ref end
             end
         end
-        local ref = Today.verse_ref(texts(), f.now, learning, f.past and f.past.r.ref)
+        local ref = Today.verse_ref(texts(), f.now, learning, f.past and f.past.r.ref, hourly)
         if type(ref) == "string" then ref = Bible.parse_ref(ref) end
         local bibles = plugin:availableBibles()
         if not ref or #bibles == 0 then return verse_cache end
-        local bible = bibles[math.floor(f.now / 86400) % #bibles + 1]
+        local bible = bibles[math.floor(f.now / (hourly and 3600 or 86400)) % #bibles + 1]
         local passage = plugin:readPassage(bible, ref)
         local words = {}
         for _, v in ipairs(passage and passage.verses or {}) do words[#words + 1] = v.text end
@@ -447,7 +449,7 @@ function Today.module(plugin)
             if action == "review" and ui().flashcards then return ui().flashcards:review() end
             if action == "reflection" then
                 local r = (line.key == "on_this_day" and f.past or f.newest)
-                if r and r.r then return plugin:showReflection(r.r) end
+                if r and r.r then return plugin:reflectionNote(r.r) end
             end
             if action == "sing" and songs() then return sing() end
             nextLine()
@@ -533,7 +535,9 @@ function Today.module(plugin)
         return VerticalGroup:new{ align = "left",
             stage(w),
             VerticalSpan:new{ width = 2 * GAP },
-            tappable(verse, function() if v.ref then plugin:preview(v.ref, v.bible) end end),
+            tappable(verse, function()
+                if v.ref then plugin:noteToVerse("“" .. v.text .. "”", v.source, v.ref, v.bible) end
+            end),
         }
     end
 

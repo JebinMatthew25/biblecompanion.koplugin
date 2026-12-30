@@ -23,8 +23,8 @@ return {
     due_one = { { "One verse is waiting for you.", mood = "curious" } },
     due = { { "{due} verses are waiting for you.", mood = "curious" }, { "Let's hide His Word in our hearts: {due} to go.", mood = "playful" } },
     reflected = { { "You wrote on {ref} {when}. Still thinking about it?", mood = "curious" } },
-    streak = { { "{streak} days in the Word. Keep walking with Him!", mood = "love" }, { "{streak} days in a row! Faithful in little things.", mood = "cheer" } },
-    done = { { "All done today. Well done, good and faithful one!", mood = "cheer" }, { "Done! Now let the Word dwell in you richly.", mood = "love" } },
+    streak = { { "{streak} days in the Word. Keep walking with Him!", mood = "love" }, { "{streak} days in a row! Little by little, His Word takes root.", mood = "cheer" } },
+    done = { { "All done today. Thank God for His Word!", mood = "cheer" }, { "Done! Now let the Word dwell in you richly.", mood = "love" } },
     morning = { { "Good morning! His mercies are new today.", mood = "happy" }, { "This is the day the Lord has made!", mood = "cheer" } },
     afternoon = { { "Pause a moment. Be still and know He is God.", mood = "neutral" }, { "Cast your cares on Him. He cares for you.", mood = "love" } },
     evening = { { "Good evening! Count His blessings today.", mood = "happy" }, { "In peace I will lie down; You alone keep me safe.", mood = "sleepy" } },
@@ -81,7 +81,7 @@ return {
         { when = "sunday", opener = { "Going to church today?" },
           options = {
             { "Yes!", delta = 2, reply = { "Sing loud for me. I can't hold a tune.", mood = "party" } },
-            { "Watching online", delta = 1, reply = { "Where two or three gather, He is there.", mood = "happy" } },
+            { "Watching online", delta = 1, reply = { "Worship at home is still worship!", mood = "happy" } },
             { "Not today", delta = 0, reply = { "Then let's worship here, you and me.", mood = "shy" } } } },
         { when = "due", opener = { "Your verses miss you." },
           options = {
@@ -89,7 +89,7 @@ return {
             { "Is it hard for you?", delta = 0, reply = { "Cats forget fast. I practise daily!", mood = "playful" } } } },
         { when = "streak", opener = { "{streak} days in a row! How does it feel?" },
           options = {
-            { "Good!", delta = 2, reply = { "Faithful in little, faithful in much!", mood = "cheer" } },
+            { "Good!", delta = 2, reply = { "Little by little, the Word takes root!", mood = "cheer" } },
             { "Hard to keep up", delta = 1, reply = { "It's no race. Just walk with Him today.", mood = "love" } } } },
         { when = "back", opener = { "There you are! I kept your place." },
           options = {
