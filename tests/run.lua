@@ -20,7 +20,7 @@ end
 local Bible = require("biblecompanion_bible")
 local Books = require("biblecompanion_books")
 local formats = Bible.formats(here .. "/formats")
-check(#formats == 3, "formats loaded", #formats)
+check(#formats == 4, "formats loaded", #formats)
 check(Books.find("யோவான்") == "JHN" and Books.find("The First Epistle General of John") == "1JN"
     and Books.find("The Revelation of Saint John the Divine") == "REV" and Books.find("II Kings") == "2KI", "book names")
 
@@ -43,7 +43,7 @@ local function unzip(epub, pattern)
     return out
 end
 -- the HTML around `phrase` (as KOReader would give it: a few pages), with the selection marked
-local VERSE_HINT = { 'id="v%d', "%d+:%d+ ", "<b[^>]*>%d+%." }
+local VERSE_HINT = { 'id="v%d', "%d+:%d+ ", "<b[^>]*>%d+%.", 'class="verse"' }
 local function around(epub, phrase, phrase_end, before, after, near)
     -- the occurrence that sits among verses (not in notes or commentary), after `near` if given
     local html, a
@@ -146,6 +146,26 @@ if epubs.kjv then
     case("KJV: Revelation 22:21 (last verse)", epubs.kjv, "The grace of our Lord Jesus Christ be with you all. Amen.", nil, { "The Revelation of Saint John the Divine" },
         "Revelation 22:21", "The grace of our Lord Jesus Christ be with you all. Amen.", { near = "22:21 The grace" })
 end
+-- eBible.org (World English Bible, public domain), as KOReader gives it: ids prefixed, quotes changed
+do
+    local html = '<div class="psalmlabel" id="_doc_fragment_5_ R129_0"> 29</div><div class="p">'
+        .. '<span class="verse" id="_doc_fragment_5_ R129_26">26&#160;</span>Now David the son of Jesse reigned'
+        .. '<a href="#FN9" class="noteref">†</a> over all Israel. '
+        .. '<span class="verse" id="_doc_fragment_5_ R129_27">27&#160;</span>\1The time\2 that he reigned over Israel was forty years. </div>'
+        .. '<DocFragment><ul class="tnav"><li>2 Chronicles</li></ul>'
+    local ref = Bible.locate(html, { headings = {} }, formats)
+    check(ref and ref.format == "ebible" and ref.book == "1CH" and ref.chapter == 29 and ref.from == 27
+        and ref.verses[1].text == "The time that he reigned over Israel was forty years.", "eBible: 1 Chronicles 29:27",
+        ref and (ref.book .. ref.chapter .. ":" .. ref.from .. " " .. ref.verses[1].text))
+    local ebible = dofile(here .. "/formats/ebible.lua")
+    check(ebible.anchor({ book = "1JN", chapter = 4, from = 8 }) == "J14_8" and ebible.anchor({ book = "JHN", chapter = 3, from = 16 }) == "JN3_16",
+        "eBible: verse ids")
+end
+if epubs.web then
+    case("WEB: John 3:16", epubs.web, "For God so loved the world", nil, {}, "John 3:16",
+        "For God so loved the world, that he gave his only born Son, that whoever believes in him should not perish, but have eternal life.")
+    case("WEB: Psalm 23:1 (poetry lines)", epubs.web, "The LORD is my shepherd;", nil, {}, "Psalms 23:1", "The LORD is my shepherd; I shall lack nothing.")
+end
 if epubs.nkjv then
     case("NKJV: John 3:16", epubs.nkjv, "For God so loved the world", nil, { "The Gospel According to John", "Chapter 3" },
         "John 3:16", "For God so loved the world that He gave His only begotten Son, that whoever believes in Him should not perish but have everlasting life.")
@@ -160,11 +180,12 @@ end
 
 -- reading verses straight from a Bible's file (the preview)
 do
-    local fmt_of = { kjv = "chapter_verse", nkjv = "verse_ids", ta = "numbered_paragraphs", tachapters = "numbered_paragraphs" }
+    local fmt_of = { kjv = "chapter_verse", nkjv = "verse_ids", ta = "numbered_paragraphs", tachapters = "numbered_paragraphs", web = "ebible" }
     local want = {
         kjv = { "Charity suffereth long", "The LORD is my shepherd", "In the beginning God created the heaven" },
         nkjv = { "Love suffers long", "The LORD is my shepherd", "In the beginning God created the heavens" },
         tachapters = { "அன்பு நீடிய சாந்தமும்", "கர்த்தர் என் மேய்ப்பராயிருக்கிறார்", "ஆதியிலே தேவன்" },
+        web = { "Love is patient", "The LORD is my shepherd", "In the beginning, God created" },
     }
     local refs = { { book = "1CO", chapter = 13, from = 4, to = 7 }, { book = "PSA", chapter = 23, from = 1, to = 1, whole = true },
         { book = "GEN", chapter = 1, from = 1, to = 1 } }

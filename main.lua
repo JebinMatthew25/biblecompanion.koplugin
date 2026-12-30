@@ -408,7 +408,10 @@ end
 
 -- A book that shows verses as one of the formats knows is remembered in My Bibles, with
 -- its file, so the parallel jump can open it.
-function BibleCompanion:onReaderReady() self:noticeBible() end
+function BibleCompanion:onReaderReady()
+    self:noticeBible()
+    UIManager:nextTick(function() pcall(self.checkBible, self) end)
+end
 function BibleCompanion:onCloseDocument() self:noticeBible() end
 
 function BibleCompanion:noticeBible()
@@ -421,6 +424,42 @@ function BibleCompanion:noticeBible()
     end
     local ok, ref = pcall(self.refOfPage, self)
     if ok and ref then self:rememberBible(ref) end
+end
+
+-- A book whose contents name many Bible books: try for verses in it (its third book,
+-- so not an introduction), which also puts it in My Bibles. When no format finds any,
+-- say so, once per book, instead of the Bible features quietly not showing.
+function BibleCompanion:checkBible()
+    local bibles, key = self:bibleInfo()
+    if not (self.ui.rolling and self.ui.toc and key) or bibles[key] then return end
+    local warned = G_reader_settings:readSetting("biblecompanion_unknown_bibles") or {}
+    if warned[key] then return end
+    pcall(self.ui.toc.fillToc, self.ui.toc)
+    local seen, n, probe = {}, 0, nil
+    for _i, e in ipairs(self.ui.toc.toc or {}) do
+        local code = e.title and Bible.Books.find(e.title)
+        if code and not seen[code] then
+            seen[code], n = true, n + 1
+            if n == 3 then probe = e end
+        elseif probe and not probe.chapter and e.depth and e.depth > probe.depth then
+            probe.chapter = e -- its first chapter, when the contents list chapters
+        end
+    end
+    if n < 10 or not probe then return end
+    local doc = self.ui.document
+    local at = (probe.chapter or probe).xpointer
+    if not at then return end
+    -- (to the page after: "next word" only moves on the page on screen)
+    local page = doc:getPageFromXPointer(at)
+    local last = page < doc:getPageCount() and doc:getPageXPointer(page + 1) or at
+    local ok, ref = pcall(self.refAt, self, at, last, true)
+    if ok and ref then return end -- known now (refAt keeps it in My Bibles)
+    warned[key] = true
+    G_reader_settings:saveSetting("biblecompanion_unknown_bibles", warned)
+    UIManager:show(InfoMessage:new{ text = T(_([[This looks like a Bible, but Bible Companion can't find its verse numbers, so Reflect, verse cards and the other Bible features won't show in it.
+
+Its layout is not one Bible Companion knows yet (formats/README.md in the plugin folder says how to add one). You can also ask for it at %1]]),
+        "github.com/JebinMatthew25/biblecompanion.koplugin/issues") })
 end
 
 function BibleCompanion:rememberBible(ref)

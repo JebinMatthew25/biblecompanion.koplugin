@@ -272,13 +272,13 @@ end
      { { title, depth, xpointer = "OEBPS/x.html#frag" }, … }. read(path) -> the text of
      a file in the EPUB, or nil. --]]
 function M.epub_toc(read)
-    local opf_path = (read("META-INF/container.xml") or ""):match('full%-path="([^"]+)"')
+    local opf_path = (read("META-INF/container.xml") or ""):match("full%-path=[\"']([^\"']+)")
     local opf = opf_path and read(opf_path)
     if not opf then return nil end
     local nav, ncx
     for item in opf:gmatch("<item%s[^>]*>") do
-        local href = item:match('href="([^"]+)"')
-        if item:find('properties="[^"]*nav') then nav = href
+        local href = item:match("href=[\"']([^\"']+)")
+        if item:find("properties=[\"'][^\"']*nav") then nav = href
         elseif item:find("application/x%-dtbncx%+xml", 1) then ncx = href end
     end
     local file = join(opf_path:match("^(.*/)") or "", nav or ncx or "")
@@ -291,11 +291,11 @@ function M.epub_toc(read)
             depth = depth + (close == "/" and -1 or 1)
         elseif nav and tag == "a" and close == "" then
             entries[#entries + 1] = { title = M.text(text:match("^(.-)</a>", after) or ""), depth = depth,
-                xpointer = join(dir, attrs:match('href="([^"]+)"') or "") }
+                xpointer = join(dir, attrs:match("href=[\"']([^\"']+)") or "") }
         elseif not nav and tag == "text" and close == "" then
             label = M.text(text:match("^(.-)</text>", after) or "")
         elseif not nav and tag == "content" then
-            entries[#entries + 1] = { title = label or "", depth = depth, xpointer = join(dir, attrs:match('src="([^"]+)"') or "") }
+            entries[#entries + 1] = { title = label or "", depth = depth, xpointer = join(dir, attrs:match("src=[\"']([^\"']+)") or "") }
         end
     end
     return entries
@@ -329,7 +329,10 @@ function M.read_passage(read, toc, fmt, ref)
     local html = read(file)
     if not html then return nil, "file missing" end
     -- from the chapter's entry to the next one (when in the same file)
-    local function at(id) local i = id ~= "" and html:find('id="' .. id .. '"', 1, true); return i and html:sub(1, i):match(".*()<") end
+    local function at(id)
+        local i = id ~= "" and (html:find('id="' .. id .. '"', 1, true) or html:find("id='" .. id .. "'", 1, true))
+        return i and html:sub(1, i):match(".*()<")
+    end
     local from = at(frag) or 1
     local stop_file, stop_frag = (stop or ""):match("^([^#]*)#?(.*)$")
     local to = (stop_file == file and at(stop_frag)) or #html + 1
