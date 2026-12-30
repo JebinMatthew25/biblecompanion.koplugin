@@ -188,6 +188,20 @@ do
     end
 end
 
+-- Markdown in reflections
+do
+    local Md = require("biblecompanion_md")
+    local t = "# Grace\nGod **loved**, *gave*, saves.\n- loved\n  - His Son\n1. first\n> quoted\nAbraham\n └ Isaac\n3 * 4 = 12"
+    local plain = Md.plain(t)
+    check(plain == "Grace\nGod loved, gave, saves.\n• loved\n  • His Son\n1. first\nquoted\nAbraham\n └ Isaac\n3 * 4 = 12", "Markdown as plain text", plain)
+    local html = Md.html(t)
+    check(html:find("<h3>Grace</h3>", 1, true) and html:find("<b>loved</b>", 1, true) and html:find("<i>gave</i>", 1, true)
+        and html:find("<ul>", 1, true) and html:find('margin%-left:1.2em">His Son') and html:find("<ol>", 1, true)
+        and html:find("<blockquote>quoted</blockquote>", 1, true) and html:find("&#160;└ Isaac", 1, true)
+        and html:find("3 * 4 = 12", 1, true), "Markdown as HTML", html)
+    check(Md.html("a < b & c") == "<p>a &lt; b &amp; c</p>", "HTML escaped")
+end
+
 -- Today: the lines for the moment, Easter, the verse of the day
 do
     local Today = require("biblecompanion_today")

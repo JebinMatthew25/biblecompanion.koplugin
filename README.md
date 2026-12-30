@@ -18,6 +18,9 @@ and, with the [Flashcards](../flashcards-koreader) plugin, learn verses by heart
   - A small sticky note peeks from the page edge beside each verse you have reflected
     on, in every Bible; tap it to see that verse's reflections as notes laid by the
     verse, pointing at it, each as big as its words (tap one to open it).
+  - Minimal Markdown: **bold**, *italic*, `# heading`, `- bullets` (indent to nest),
+    `1.` lists, `> quotes`; line breaks and indentation stay as typed (family trees).
+    The notes show it plainly (• bullets), the full reflection formatted.
   - Menu → Bible Companion → Reflections (or the gesture *Bible: reflections*):
     by book, newest first, with search, and **Export to Markdown**
     (`reflections.md` in your home folder).

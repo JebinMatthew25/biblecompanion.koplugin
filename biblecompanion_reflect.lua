@@ -9,7 +9,6 @@ local ConfirmBox = require("ui/widget/confirmbox")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
 local Menu = require("ui/widget/menu")
-local TextViewer = require("ui/widget/textviewer")
 local UIManager = require("ui/uimanager")
 local lfs = require("libs/libkoreader-lfs")
 local util = require("util")
@@ -22,6 +21,19 @@ local Bible = require("biblecompanion_bible")
 local Books = require("biblecompanion_books")
 local Reflections = require("biblecompanion_reflections")
 local Notes = require("biblecompanion_notes")
+local Md = require("biblecompanion_md")
+local ButtonTable = require("ui/widget/buttontable")
+local CenterContainer = require("ui/widget/container/centercontainer")
+local FrameContainer = require("ui/widget/container/framecontainer")
+local Geom = require("ui/geometry")
+local GestureRange = require("ui/gesturerange")
+local HorizontalGroup = require("ui/widget/horizontalgroup")
+local HorizontalSpan = require("ui/widget/horizontalspan")
+local InputContainer = require("ui/widget/container/inputcontainer")
+local ScrollHtmlWidget = require("ui/widget/scrollhtmlwidget")
+local TitleBar = require("ui/widget/titlebar")
+local VerticalGroup = require("ui/widget/verticalgroup")
+local VerticalSpan = require("ui/widget/verticalspan")
 
 local function list_dir(d)
     local names = {}
@@ -41,7 +53,7 @@ local function items_for(self, list, reopen)
     local items = {}
     for _i, r in ipairs(list) do
         items[#items + 1] = {
-            text = self:label(r.ref) .. "  ·  " .. oneline(r.note, 70),
+            text = self:label(r.ref) .. "  ·  " .. oneline(Md.plain(r.note), 70),
             mandatory = os.date("%d %b", r.updated or r.created),
             callback = function() self:showReflection(r, reopen) end,
         }
@@ -90,7 +102,7 @@ function BibleCompanion:reflectionsOn(ref, text, anchor)
     for _i, r in ipairs(existing) do
         notes[#notes + 1] = {
             -- a note on a wider passage says which
-            text = (r.ref.from ~= ref.from or r.ref.to ~= (ref.to or ref.from)) and (self:label(r.ref) .. " · " .. r.note) or r.note,
+            text = (r.ref.from ~= ref.from or r.ref.to ~= (ref.to or ref.from)) and (self:label(r.ref) .. " · " .. Md.plain(r.note)) or Md.plain(r.note),
             date = os.date("%d %b %Y", r.updated or r.created),
             callback = function() self:showReflection(r, again) end,
         }
@@ -150,13 +162,59 @@ end
 
 -- ---------------------------------------------------------------- reading
 
-function BibleCompanion:reflectionText(r)
+-- a reflection as HTML: the quoted words, the note (Markdown), the date
+function BibleCompanion:reflectionHtml(r)
     local parts = {}
-    if r.quote and r.quote ~= "" then parts[#parts + 1] = "“" .. r.quote:gsub("%s+", " ") .. "”\n" end
-    parts[#parts + 1] = r.note or ""
-    parts[#parts + 1] = "\n— " .. os.date("%Y-%m-%d", r.updated or r.created)
-        .. (r.updated and r.created and r.updated ~= r.created and (" " .. _("(edited)")) or "")
+    if r.quote and r.quote ~= "" then
+        parts[#parts + 1] = "<blockquote>“" .. r.quote:gsub("%s+", " "):gsub("&", "&amp;"):gsub("<", "&lt;") .. "”</blockquote>"
+    end
+    parts[#parts + 1] = Md.html(r.note or "")
+    parts[#parts + 1] = '<p class="date">' .. os.date("%Y-%m-%d", r.updated or r.created)
+        .. (r.updated and r.created and r.updated ~= r.created and (" · " .. _("edited")) or "") .. "</p>"
     return table.concat(parts, "\n")
+end
+
+local CSS = [[
+body { margin: 0; line-height: 1.35; }
+p { margin: 0 0 0.6em 0; }
+ul, ol { margin: 0 0 0.6em 0; padding-left: 1.2em; }
+blockquote { margin: 0 0 0.6em 0; padding-left: 0.6em; border-left: 2px solid #888; font-style: italic; }
+h3, h4, h5, h6 { margin: 0.4em 0 0.3em 0; }
+.date { color: #666; font-size: 0.75em; margin-top: 1em; }
+]]
+
+-- a dialog over the page: title, the HTML, a row of buttons; tap outside to close
+local function htmlDialog(title, html, buttons)
+    local sw, sh = Screen:getWidth(), Screen:getHeight()
+    local w, pad = math.floor(sw * 0.9), Screen:scaleBySize(12)
+    local dialog = InputContainer:new{ dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh } }
+    local title_bar = TitleBar:new{ width = w, title = title, with_bottom_line = true,
+        close_callback = function() UIManager:close(dialog) end, show_parent = dialog }
+    local button_table = ButtonTable:new{ width = w - 2 * pad, buttons = { buttons }, zero_sep = true, show_parent = dialog }
+    local body_h = math.floor(sh * 0.65) - title_bar:getHeight() - button_table:getSize().h - 3 * pad
+    local body = ScrollHtmlWidget:new{ html_body = html, css = CSS, default_font_size = Screen:scaleBySize(19),
+        width = w - 2 * pad, height = body_h, dialog = dialog }
+    local frame = FrameContainer:new{ bordersize = Screen:scaleBySize(1), padding = 0, radius = Screen:scaleBySize(8),
+        background = Blitbuffer.COLOR_WHITE,
+        VerticalGroup:new{
+            title_bar,
+            VerticalSpan:new{ width = pad },
+            HorizontalGroup:new{ HorizontalSpan:new{ width = pad }, body },
+            VerticalSpan:new{ width = pad },
+            CenterContainer:new{ dimen = Geom:new{ w = w, h = button_table:getSize().h }, button_table },
+            VerticalSpan:new{ width = pad },
+        },
+    }
+    dialog[1] = CenterContainer:new{ dimen = dialog.dimen, frame }
+    dialog.ges_events = { TapOutside = { GestureRange:new{ ges = "tap", range = dialog.dimen } } }
+    function dialog:onTapOutside(_, ges)
+        if not ges.pos:intersectWith(frame.dimen) then UIManager:close(self) end
+        return true
+    end
+    function dialog:onClose() UIManager:close(self) return true end
+    function dialog:onCloseWidget() UIManager:setDirty(nil, "ui", frame.dimen) end
+    function dialog:onShow() UIManager:setDirty(self, "ui", frame.dimen) end
+    return dialog
 end
 
 -- one reflection: read it, edit, delete, go to its verse. on_change() after an edit or delete
@@ -186,14 +244,7 @@ function BibleCompanion:showReflection(r, on_change)
         end) end }
     end
     buttons[#buttons + 1] = { text = _("Close"), callback = function() UIManager:close(viewer) end }
-    viewer = TextViewer:new{
-        title = self:label(r.ref),
-        text = self:reflectionText(r),
-        buttons_table = { buttons },
-        add_default_buttons = false,
-        width = math.floor(Screen:getWidth() * 0.9),
-        height = math.floor(Screen:getHeight() * 0.8),
-    }
+    viewer = htmlDialog(self:label(r.ref), self:reflectionHtml(r), buttons)
     UIManager:show(viewer)
 end
 
