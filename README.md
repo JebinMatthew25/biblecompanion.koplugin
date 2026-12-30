@@ -4,6 +4,14 @@ Your Bibles side by side: open a verse in another Bible, write reflections on ve
 and, with the [Simple Flashcards](https://github.com/JebinMatthew25/simpleflashcards.koplugin) plugin, learn verses by heart.
 
 
+<p>
+  <img src="screenshots/home.png" width="250" alt="Today on SimpleUI's home: suey and the verse of the day">
+  <img src="screenshots/bible-note.png" width="250" alt="A reflection as a sticky note on its verse">
+  <img src="screenshots/reflections.png" width="250" alt="Reflections, expanded">
+</p>
+
+*Today on the home screen · a reflection on its verse · all your reflections.* (World English Bible)
+
 ## Install
 
 Download `biblecompanion.koplugin.zip` from the [Releases](https://github.com/JebinMatthew25/biblecompanion.koplugin/releases),
