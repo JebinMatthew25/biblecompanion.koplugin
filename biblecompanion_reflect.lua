@@ -258,6 +258,7 @@ function BibleCompanion:browseReflections(search)
     end
     if self.reflection_menu then UIManager:close(self.reflection_menu) end
     self.reflection_menu = Page:new{
+        ui = self.ui,
         title = _("Reflections") .. "  ·  " .. #list,
         search = search, on_search = function(q) self:browseReflections(q) end,
         actions = { { text = _("Export"), callback = function() self:exportReflections() end } },

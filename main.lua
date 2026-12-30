@@ -48,6 +48,7 @@ function BibleCompanion:init()
         category = "none", event = "BibleCompanionReflections", title = _("Bible: reflections"), general = true,
     })
     Sync.registerActions()
+    require("biblecompanion_page").passMenuActions(self.ui) -- (our actions from SimpleUI's Launcher in the drop-down)
     self.ui.menu:registerToMainMenu(self)
     if self.ui.rolling then self:initMarks() end
     -- the "Today" section of SimpleUI's home screen, and suey in its swipe-down panel
