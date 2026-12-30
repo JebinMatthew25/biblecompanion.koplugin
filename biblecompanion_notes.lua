@@ -141,6 +141,14 @@ function Notes:init()
     end
     close_row()
     total_h = total_h - S.gap - S.shadow
+    -- one block with a straight right edge: each row's last note reaches the widest row
+    local block_w = 0
+    for _, rw in ipairs(rows) do block_w = math.max(block_w, rw.w) end
+    for _, rw in ipairs(rows) do
+        local last = rw.items[#rw.items]
+        last.w = last.w + (block_w - rw.w)
+        rw.w = block_w
+    end
 
     -- below the verse (^), else above it (\/), else in the middle
     local a, y0, up = self.anchor, nil, nil
@@ -157,12 +165,12 @@ function Notes:init()
 
     local group = OverlapGroup:new{ dimen = Geom:new{ w = sw, h = sh } }
     local caret_row = a and (up and 1 or #rows)
+    -- the block moves (as a whole) toward the verse
+    local block_x = S.margin
+    if a then block_x = math.max(S.margin, math.min(a.x - S.caret * 3, sw - S.margin - S.shadow - block_w)) end
     local y = y0
     for r, rw in ipairs(rows) do
-        -- the row next to the verse moves to meet it
-        local x = S.margin
-        if r == caret_row then x = math.max(S.margin, math.min(a.x - S.caret * 3, sw - S.margin - S.shadow - rw.w)) end
-        local first_x = x
+        local x = block_x
         for _, it in ipairs(rw.items) do
             local n = it.n
             local tile = note(it.w, rw.h, n.text, n.date, function() UIManager:close(self); n.callback() end)
