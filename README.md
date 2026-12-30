@@ -86,6 +86,11 @@ A Bible is recognised by the way it marks its verses. Each style is one file in
 | `numbered_paragraphs.lua` | `16. தேவன்…` with chapters as headings | BSI Tamil |
 | `ebible.lua` | verse ids like `JN3_16` | every Bible from [eBible.org](https://ebible.org): WEB, BSB, KJV, Tamil IRV and hundreds more |
 
+**Free Bibles that work:** the EPUB Bibles of [eBible.org](https://ebible.org/download.php)
+(tested: World English Bible, Berean Standard Bible, King James Version, Tamil Indian
+Revised Version; their others are made the same way). They are public domain or free
+to share.
+
 A Bible is noticed as soon as it opens. When a book's contents name the Bible's books
 but none of these finds its verses, Bible Companion says so once, instead of its
 features quietly not showing. To support another Bible, add one file there.
