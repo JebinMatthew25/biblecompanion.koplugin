@@ -175,7 +175,10 @@ function Today.which_book(texts, rand, books, book_name)
     return { question = texts.game.which_book, ref = ref, right = names[1], answers = Today.shuffle(names, rand) }
 end
 
--- Finish the verse: verses = { "the whole text", … } (at least 3, of 6 words or more)
+-- Finish the verse: verses = { "the whole text", … } (one is enough, of 6 words or more).
+-- The wrong endings are the same ending with one word changed: for a close one
+-- (texts.finish_swaps: called/chosen, love/fear …), else for a word of another verse,
+-- so every choice reads well and only the exact words tell. Else, other verses' endings.
 function Today.finish(texts, rand, verses)
     local usable = {}
     for _, v in ipairs(verses) do
@@ -183,38 +186,86 @@ function Today.finish(texts, rand, verses)
         for w in v:gmatch("%S+") do words[#words + 1] = w end
         if #words >= 6 then usable[#usable + 1] = words end
     end
-    if #usable < 3 then return nil end
+    if #usable == 0 then return nil end
     Today.shuffle(usable, rand)
-    local function ending(words)
+    local function tail_of(words)
         local from = math.ceil(#words / 2) + 1
         local tail = {}
         for k = from, math.min(#words, from + 6) do tail[#tail + 1] = words[k] end
-        return table.concat(tail, " ") .. (#words > from + 6 and " …" or "")
+        return tail, (#words > from + 6 and " …" or "")
     end
     local first = usable[1]
     local start = table.concat(first, " ", 1, math.ceil(#first / 2))
-    local right = ending(first)
-    -- the wrong endings: of the verses most like it (as long, sharing words), so the
-    -- answer is not given away by its length or its subject
-    local function words_of(text)
-        local set = {}
-        for w in text:lower():gmatch("[%w\128-\255']+") do set[w] = true end
-        return set
+    local tail, more = tail_of(first)
+    local function text(t) return table.concat(t, " ") .. more end
+    local right = text(tail)
+    -- "called," -> "", "called", ","
+    local function split(w) return w:match("^([^%w\128-\255]*)(.-)([^%w\128-\255]*)$") end
+    local function like(model, word) -- the case of the word it stands for
+        if model:match("^%u%u") then return word:upper() end
+        if model:match("^%u") then return (word:gsub("^%l", string.upper)) end
+        return word:lower()
     end
-    local mine = words_of(right)
-    local others = {}
-    for i = 2, #usable do
-        local e = ending(usable[i])
-        if e ~= right then
-            local shared = 0
-            for w in pairs(words_of(e)) do if mine[w] then shared = shared + 1 end end
-            others[#others + 1] = { text = e, score = shared * 2 - math.abs(#usable[i] - #first) }
+    local swaps = {}
+    for _, set in ipairs(texts.finish_swaps or {}) do
+        for a, w in ipairs(set) do
+            local key = w:lower()
+            swaps[key] = swaps[key] or {}
+            for b, x in ipairs(set) do if a ~= b then table.insert(swaps[key], x) end end
         end
     end
-    if #others < 2 then return nil end
-    table.sort(others, function(a, b) return a.score > b.score end)
+    local wrong, seen = {}, { [right] = true }
+    local function try(k, word)
+        local pre, core, post = split(tail[k])
+        local t = { unpack(tail) }
+        t[k] = pre .. like(core, word) .. post
+        local s = text(t)
+        if #wrong < 2 and not seen[s] then seen[s] = true; wrong[#wrong + 1] = s end
+    end
+    -- 1. a word for a close one
+    local spots = {}
+    for k, w in ipairs(tail) do
+        local _, core = split(w)
+        if swaps[core:lower()] then spots[#spots + 1] = k end
+    end
+    Today.shuffle(spots, rand)
+    for _, k in ipairs(spots) do
+        local _, core = split(tail[k])
+        local options = swaps[core:lower()]
+        try(k, options[rand(#options)])
+    end
+    -- 2. a word of another verse in place of a long one (not a small word: it would not read)
+    if #wrong < 2 then
+        local pool, long = {}, {}
+        for i = 2, #usable do
+            for _, w in ipairs(usable[i]) do
+                local _, core = split(w)
+                if #core >= 5 then pool[#pool + 1] = core end
+            end
+        end
+        for k, w in ipairs(tail) do
+            local _, core = split(w)
+            if #core >= 5 then long[#long + 1] = k end
+        end
+        for _try = 1, 12 do
+            if #wrong >= 2 or #pool == 0 or #long == 0 then break end
+            local k = long[rand(#long)]
+            local _, core = split(tail[k])
+            local x = pool[rand(#pool)]
+            local same_script = (x:find("[\128-\255]") ~= nil) == (core:find("[\128-\255]") ~= nil)
+            if same_script and x:lower() ~= core:lower() then try(k, x) end
+        end
+    end
+    -- 3. other verses' endings
+    for i = 2, #usable do
+        if #wrong >= 2 then break end
+        local t, m = tail_of(usable[i])
+        local s = table.concat(t, " ") .. m
+        if not seen[s] then seen[s] = true; wrong[#wrong + 1] = s end
+    end
+    if #wrong < 2 then return nil end
     return { question = Today.fill(texts.game.finish, { start = start }), right = right,
-        answers = Today.shuffle({ right, others[1].text, others[2].text }, rand) }
+        answers = Today.shuffle({ right, wrong[1], wrong[2] }, rand) }
 end
 
 --[[ The verse of the day: a reflection of this day in an earlier year, else on some
@@ -457,7 +508,7 @@ function Today.module(plugin)
             if cards() then
                 for _, c in ipairs(cards():cards()) do if c.back and (c.reviews or 0) > 0 then verses[#verses + 1] = c.back end end
             end
-            if #verses >= 3 then kinds[#kinds + 1] = "finish" end
+            if #verses >= 1 then kinds[#kinds + 1] = "finish" end
             local kind = pick(kinds)
             local round, opener
             if kind == "which_book" then

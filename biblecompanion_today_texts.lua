@@ -109,6 +109,27 @@ return {
     },
 
     -- the games
+    -- Finish the verse: the wrong endings change one word for another of its set
+    finish_swaps = {
+        { "called", "chosen" }, { "love", "fear" }, { "loved", "blessed" }, { "heart", "soul", "mind" },
+        { "world", "earth" }, { "life", "light" }, { "good", "well" }, { "strength", "power" },
+        { "peace", "rest" }, { "faith", "hope" }, { "grace", "mercy" }, { "shepherd", "keeper" },
+        { "believes", "trusts" }, { "believeth", "trusteth" }, { "perish", "die" }, { "eternal", "everlasting" },
+        { "truth", "way" }, { "lamp", "light" }, { "word", "law" }, { "understanding", "wisdom" },
+        { "righteousness", "holiness" }, { "joy", "gladness" }, { "children", "sons" }, { "purpose", "plan" },
+        { "thoughts", "ways" }, { "saved", "healed" }, { "strengthens", "helps" }, { "renew", "restore" },
+        { "wings", "arms" }, { "eagles", "doves" }, { "weary", "faint" }, { "rest", "comfort" },
+        { "kindness", "goodness" }, { "forever", "always" }, { "glory", "praise" }, { "pastures", "fields" },
+        { "waters", "streams" }, { "paths", "ways" }, { "evil", "harm" }, { "rod", "staff" },
+        { "should", "shall", "will" }, { "whoever", "whosoever" }, { "all", "every" }, { "through", "by" },
+        { "my", "the" }, { "not", "never" }, { "his", "the" }, { "your", "thine" }, { "gave", "sent" },
+        { "together", "always" }, { "lack", "want" }, { "lean", "rely" }, { "own", "mere" },
+        { "தேவன்", "கர்த்தர்" }, { "தேவனுடைய", "கர்த்தருடைய" }, { "அன்பு", "கிருபை" },
+        { "உலகத்தை", "பூமியை" }, { "ஜீவனை", "சமாதானத்தை" }, { "விசுவாசம்", "நம்பிக்கை" },
+        { "இருதயத்தோடும்", "ஆத்துமாவோடும்" }, { "வெளிச்சம்", "தீபம்" }, { "நித்திய", "பரிசுத்த" },
+        { "உலகத்தில்", "பூமியில்" }, { "உலகத்துக்குத்", "ஜனங்களுக்குத்" }, { "கர்த்தர்", "ஆண்டவர்" },
+    },
+
     -- now and then suey starts a game: one of these on her bubble; a tap on it asks
     quiz = {
         { "Quick question for you! Tap here.", mood = "playful" },

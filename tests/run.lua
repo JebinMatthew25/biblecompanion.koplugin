@@ -302,6 +302,18 @@ do
         "Jesus wept and the Jews said behold how he loved him and some of them said",
         "The LORD is my shepherd I shall not want he maketh me to lie down" })
     check(close and #close.answers == 3, "Finish the verse: endings like the right one")
+    -- the wrong endings: the right one with one word changed, so they read as well
+    local one = Today.finish(texts, math.random, { "We know that all things work together for good for those who love God, for those who are called according to his purpose." })
+    local function words(t) local w = {}; for x in t:gmatch("%S+") do w[#w + 1] = x end; return w end
+    local ok = one and #one.answers == 3
+    for _, a in ipairs(one and one.answers or {}) do
+        if a ~= one.right then
+            local r, x, diff = words(one.right), words(a), 0
+            for k = 1, math.max(#r, #x) do if r[k] ~= x[k] then diff = diff + 1 end end
+            ok = ok and diff == 1
+        end
+    end
+    check(ok, "Finish the verse: one word changed", one and table.concat(one.answers, " / "))
     -- suey starts a game now and then: the teaser, second
     local seen_quiz = false
     for _i = 1, 30 do
