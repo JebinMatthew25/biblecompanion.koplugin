@@ -495,17 +495,7 @@ function BibleCompanion:flashcardActions(card, close)
     end
     local refl = self:reflections():forRef(src.ref)
     if #refl > 0 then
-        out[#out + 1] = { text = T(_("Reflections (%1)"), #refl), callback = function()
-            -- shown over the card; the card stays
-            local dialog
-            local rows = {}
-            for _i, r in ipairs(refl) do
-                rows[#rows + 1] = { { text = self:label(r.ref) .. " · " .. r.note:gsub("%s+", " "):sub(1, 60), align = "left",
-                    callback = function() UIManager:close(dialog); self:showReflection(r) end } }
-            end
-            dialog = ButtonDialog:new{ title = T(_("Reflections on %1"), self:label(src.ref)), buttons = rows }
-            UIManager:show(dialog)
-        end }
+        out[#out + 1] = { text = T(_("Reflections (%1)"), #refl), callback = function() self:reflectionsOn(src.ref) end }
     end
     return out
 end

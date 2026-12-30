@@ -21,6 +21,7 @@ local Blitbuffer = require("ffi/blitbuffer")
 local Bible = require("biblecompanion_bible")
 local Books = require("biblecompanion_books")
 local Reflections = require("biblecompanion_reflections")
+local Notes = require("biblecompanion_notes")
 
 local function list_dir(d)
     local names = {}
@@ -34,6 +35,18 @@ local function oneline(text, n)
     text = (text or ""):gsub("%s+", " ")
     if #text > n then text = text:sub(1, n):gsub("[\128-\191]+$", ""):gsub("[\192-\255]$", "") .. "…" end
     return text
+end
+
+local function items_for(self, list, reopen)
+    local items = {}
+    for _i, r in ipairs(list) do
+        items[#items + 1] = {
+            text = self:label(r.ref) .. "  ·  " .. oneline(r.note, 70),
+            mandatory = os.date("%d %b", r.updated or r.created),
+            callback = function() self:showReflection(r, reopen) end,
+        }
+    end
+    return items
 end
 
 return function(BibleCompanion)
@@ -71,14 +84,28 @@ end
 function BibleCompanion:reflectionsOn(ref, text)
     local existing = self:reflections():forRef(ref)
     if #existing == 0 then return self:editReflection(nil, ref, text) end
-    local dialog
-    local buttons = { { { text = _("New reflection"), callback = function() UIManager:close(dialog); self:editReflection(nil, ref, text) end } } }
+    local function again() self:reflectionsOn(ref, text) end
+    local notes = {}
     for _i, r in ipairs(existing) do
-        buttons[#buttons + 1] = { { text = self:label(r.ref) .. " · " .. oneline(r.note, 40), align = "left",
-            callback = function() UIManager:close(dialog); self:showReflection(r) end } }
+        notes[#notes + 1] = {
+            -- a note on a wider passage says which
+            text = (r.ref.from ~= ref.from or r.ref.to ~= (ref.to or ref.from)) and (self:label(r.ref) .. " · " .. r.note) or r.note,
+            date = os.date("%d %b %Y", r.updated or r.created),
+            callback = function() self:showReflection(r, again) end,
+        }
     end
-    dialog = ButtonDialog:new{ title = T(_("Reflections on %1"), self:label(ref)), buttons = buttons }
-    UIManager:show(dialog)
+    UIManager:show(Notes:new{
+        title = T(_("Reflections on %1"), self:label(ref)),
+        notes = notes,
+        on_new = function() self:editReflection(nil, ref, text, again) end,
+        on_all = function()
+            local menu
+            menu = Menu:new{ title = T(_("Reflections on %1"), self:label(ref)), item_table = items_for(self, existing, again),
+                is_borderless = true, is_popout = false, covers_fullscreen = true, single_line = true,
+                width = Screen:getWidth(), height = Screen:getHeight() }
+            UIManager:show(menu)
+        end,
+    })
 end
 
 -- write a new reflection (r = nil: on ref, quoting quote) or edit r
@@ -182,18 +209,6 @@ function BibleCompanion:bibleOf(r)
 end
 
 -- ---------------------------------------------------------------- the list
-
-local function items_for(self, list, reopen)
-    local items = {}
-    for _i, r in ipairs(list) do
-        items[#items + 1] = {
-            text = self:label(r.ref) .. "  ·  " .. oneline(r.note, 70),
-            mandatory = os.date("%d %b", r.updated or r.created),
-            callback = function() self:showReflection(r, reopen) end,
-        }
-    end
-    return items
-end
 
 -- Reflections: search, export, then the books (each a list of its reflections)
 function BibleCompanion:browseReflections(search)
