@@ -56,7 +56,7 @@ function BibleCompanion:init()
         require("biblecompanion_today").register(self)
         -- a quick action for SimpleUI
         require("biblecompanion_page").registerQuickAction{ id = "biblecompanion_reflections", label = _("Reflections"),
-            kind = "dialog", icon = "resources/icons/mdlight/edit.svg", execute = function() self:browseReflections() end }
+            kind = "dialog", icon = "nerd:EAEA", execute = function() self:browseReflections() end } -- a pencil (Nerd Font)
     end)
     if self.ui.highlight then
         -- a reference written in the selection, in any book: "Go to John 3:16"
