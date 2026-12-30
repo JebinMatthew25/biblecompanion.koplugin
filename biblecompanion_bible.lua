@@ -206,6 +206,14 @@ function M.locate_with(fmt, html, ctx)
         end
     end
     if not first then return nil, "the verse number before the selection is too far back" end
+    -- a verse counts only with some of its words selected: a selection dragged to the
+    -- end of a line often takes the next verse's number, or starts at a verse's last space
+    local function has_words(i, j)
+        local t = html:sub(i, j):gsub("<[^>]*>", ""):gsub("[\1\2]", "")
+        return t:find("[%w\128-\255]") ~= nil
+    end
+    while last > first and not has_words(marks[last].e, s2 - 1) do last = last - 1 end
+    while first < last and not has_words(s1 + 1, marks[first + 1].s - 1) do first = first + 1 end
     local a, b = marks[first], marks[last]
     if not (a.book and a.chapter) then return nil, "could not tell the book and chapter" end
     if a.book ~= b.book or a.chapter ~= b.chapter then return nil, "select within one chapter" end
@@ -314,7 +322,7 @@ function M.passage(fmt, html, ref)
     end
     if not (a and b) then return nil, "verse not found" end
     -- "selected": from the first verse's start to the last verse's end
-    local z = after and after.s or b.e
+    local z = after and after.s or html:find("</p>", b.e, true) or #html + 1
     html = html:sub(1, a.e - 1) .. "\1" .. html:sub(a.e, z - 1) .. "\2" .. html:sub(z)
     return M.locate_with(fmt, html, { headings = { Books.name(ref.book, "en") .. " " .. ref.chapter } })
 end

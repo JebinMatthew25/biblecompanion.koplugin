@@ -146,6 +146,20 @@ if epubs.kjv then
     case("KJV: Revelation 22:21 (last verse)", epubs.kjv, "The grace of our Lord Jesus Christ be with you all. Amen.", nil, { "The Revelation of Saint John the Divine" },
         "Revelation 22:21", "The grace of our Lord Jesus Christ be with you all. Amen.", { near = "22:21 The grace" })
 end
+-- a selection dragged to a line's end takes the next verse's number: not that verse
+do
+    local html = '<p class="sl1"><span id="v29001005"><sup>5</sup></span>Wake up and weep,</p>\n'
+        .. '<p class="sl1">for the wine is \1gone from your lips.</p>\n'
+        .. '<p class="sl1"><span id="v29001006"><sup>6</sup>\2</span>A nation has come up,</p>\n'
+        .. '<p class="sl1"><span id="v29001007"><sup>7</sup></span>It has laid waste.</p>'
+    local ref = Bible.locate(html, { headings = {} }, formats)
+    check(ref and ref.from == 5 and ref.to == 5, "the next verse's number alone is not that verse", ref and (ref.from .. "-" .. ref.to))
+    local html2 = '<p><span id="v29001005"><sup>5</sup></span>Wake up and weep,\1 </p>\n'
+        .. '<p><span id="v29001006"><sup>6</sup></span>A nation\2 has come up,</p><p><span id="v29001007"><sup>7</sup></span>It.</p>'
+    local ref2 = Bible.locate(html2, { headings = {} }, formats)
+    check(ref2 and ref2.from == 6 and ref2.to == 6, "nor a verse's last space before the next", ref2 and (ref2.from .. "-" .. ref2.to))
+end
+
 -- eBible.org (World English Bible, public domain), as KOReader gives it: ids prefixed, quotes changed
 do
     local html = '<div class="psalmlabel" id="_doc_fragment_5_ R129_0"> 29</div><div class="p">'
