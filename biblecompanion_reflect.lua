@@ -231,6 +231,7 @@ end
 -- (one line each, newest first), Expanded (the text of each) or By book (under book
 -- headings, in Bible order).
 local VIEWS = { { id = "list", text = _("List") }, { id = "expanded", text = _("Expanded") }, { id = "books", text = _("By book") } }
+local VIEW_ICON = { list = "list", expanded = "expanded", books = "books" }
 
 function BibleCompanion:browseReflections(search)
     local refl = self:reflections()
@@ -260,7 +261,11 @@ function BibleCompanion:browseReflections(search)
         title = _("Reflections") .. "  ·  " .. #list,
         search = search, on_search = function(q) self:browseReflections(q) end,
         actions = { { text = _("Export"), callback = function() self:exportReflections() end } },
-        chips = VIEWS, chip = view,
+        chips = (function()
+            local out = {}
+            for i, v in ipairs(VIEWS) do out[i] = { id = v.id, text = v.text, icon = self.path .. "/icons/" .. VIEW_ICON[v.id] .. ".svg" } end
+            return out
+        end)(), chip = view,
         on_chip = function(id) G_reader_settings:saveSetting("biblecompanion_reflections_view", id); reopen() end,
         items = items, expanded = view == "expanded",
     }
