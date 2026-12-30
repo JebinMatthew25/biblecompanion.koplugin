@@ -387,6 +387,17 @@ do
     check(again:remove(a.id) and #R.open(dir):book("JHN") == 1, "remove")
     again:remove(again:all("Beginnings")[1].id)
     check(not io.open(dir .. "/GEN.lua"), "an empty book's file goes")
+    -- its verses written again: in the same book, then another
+    local moving = R.open(dir)
+    local m = moving:add{ ref = { book = "JOL", chapter = 1, from = 5, to = 6 }, quote = "new wine", note = "Why?" }
+    moving:setRef(m.id, { book = "JOL", chapter = 1, from = 5, to = 5 })
+    local back = R.open(dir)
+    check(back:get(m.id) and back:get(m.id).ref.to == 5 and #back:forRef({ book = "JOL", chapter = 1, from = 6 }) == 0, "verses changed")
+    local moved = back:setRef(m.id, { book = "AMO", chapter = 2, from = 1, to = 1 })
+    local again = R.open(dir)
+    check(moved.id:match("^AMO%-") and again:get(moved.id) and again:get(moved.id).note == "Why?" and not again:get(m.id)
+        and not io.open(dir .. "/JOL.lua"), "moved to another book (its id and file)", moved.id)
+    again:remove(moved.id)
     -- sync: reflections out and back (one removed, one new from another device)
     local fresh = R.open(dir)
     local data = fresh:syncData()

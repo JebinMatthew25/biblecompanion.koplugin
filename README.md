@@ -47,6 +47,8 @@ You bring your own Bible: any EPUB Bible whose verse style one of `formats/` kno
   - Minimal Markdown: **bold**, *italic*, `# heading`, `- bullets` (indent to nest),
     `1.` lists, `> quotes`; line breaks and indentation stay as typed (family trees).
     The notes show it plainly (• bullets), the full reflection formatted.
+  - Open a reflection to **Edit** it, change its **Verses** (type "Joel 1:5"; another
+    book too) or **Delete** it.
   - **Reflections**, a page of its own (Bible Companion menu, the gesture *Bible:
     reflections*, or a SimpleUI quick action): search, **Export** (Markdown, in your
     home folder) and the view as chips: List, Expanded, By book.

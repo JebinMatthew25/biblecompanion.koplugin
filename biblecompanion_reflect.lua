@@ -162,14 +162,41 @@ function BibleCompanion:reflectionHtml(r)
     return table.concat(parts, "\n")
 end
 
--- one reflection: read it, edit, delete, go to its verse. on_change() after an edit or delete
+-- the verses of reflection r, written again ("Joel 1:5"): on_saved(r) once moved
+function BibleCompanion:editReflectionRef(r, on_saved)
+    local input
+    input = InputDialog:new{
+        title = _("Verses of this reflection"), input = self:label(r.ref),
+        description = _("For example: Joel 1:5, Joel 1:5-6, யோவான் 3:16"),
+        buttons = { {
+            { text = _("Cancel"), id = "close", callback = function() UIManager:close(input) end },
+            { text = _("Save"), is_enter_default = true, callback = function()
+                local ref = Bible.parse_ref(input:getInputText())
+                if not ref or ref.whole or not ref.chapter then
+                    UIManager:show(InfoMessage:new{ text = _("Write a book, chapter and verse, like Joel 1:5 or Joel 1:5-6.") })
+                    return
+                end
+                UIManager:close(input)
+                local moved = self:reflections():setRef(r.id, ref)
+                self.mark_xp = {} -- (where the notes stand, found again)
+                self:refreshMarks()
+                if moved and on_saved then on_saved(moved) end
+            end },
+        } },
+    }
+    UIManager:show(input)
+    input:onShowKeyboard()
+end
+
+-- one reflection: read it, edit it or its verses, delete, go to its verse. on_change()
+-- after a change
 function BibleCompanion:showReflection(r, on_change)
     local viewer
     local function go(fn) UIManager:close(viewer); fn() end
+    local function reopen(saved) if on_change then on_change() end; self:showReflection(saved, on_change) end
     local buttons = {
-        { text = _("Edit"), callback = function() go(function()
-            self:editReflection(r, nil, nil, function(saved) if on_change then on_change() end; self:showReflection(saved, on_change) end)
-        end) end },
+        { text = _("Edit"), callback = function() go(function() self:editReflection(r, nil, nil, reopen) end) end },
+        { text = _("Verses"), callback = function() go(function() self:editReflectionRef(r, reopen) end) end },
         { text = _("Delete"), callback = function()
             UIManager:show(ConfirmBox:new{
                 text = T(_("Delete this reflection on %1?"), self:label(r.ref)), ok_text = _("Delete"),
@@ -189,9 +216,12 @@ function BibleCompanion:showReflection(r, on_change)
         end) end }
     end
     buttons[#buttons + 1] = { text = _("Close"), callback = function() UIManager:close(viewer) end }
+    -- two rows: Edit, Verses, Delete · Go to verse, Close
+    local rows = { { buttons[1], buttons[2], buttons[3] }, {} }
+    for k = 4, #buttons do table.insert(rows[2], buttons[k]) end
     viewer = TextViewer:new{
         title = self:label(r.ref), text = self:reflectionHtml(r), text_format = "html",
-        buttons_table = { buttons }, add_default_buttons = false, show_menu = false,
+        buttons_table = rows, add_default_buttons = false, show_menu = false,
         width = math.floor(Screen:getWidth() * 0.9), height = math.floor(Screen:getHeight() * 0.65),
     }
     UIManager:show(viewer)

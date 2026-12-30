@@ -78,6 +78,21 @@ function M:update(id, note)
     return r
 end
 
+-- move a reflection to other verses (another book: its file and the start of its id
+-- change with it). Returns it.
+function M:setRef(id, ref)
+    local r, i, code = find(self, id)
+    if not r then return nil end
+    table.remove(self:book(code), i)
+    r.ref = { book = ref.book, chapter = ref.chapter, from = ref.from, to = ref.to or ref.from }
+    if ref.book ~= code then r.id = ref.book .. id:sub(#code + 1) end
+    r.updated = self.clock()
+    table.insert(self:book(ref.book), r)
+    self:save(code)
+    if ref.book ~= code then self:save(ref.book) end
+    return r
+end
+
 function M:remove(id)
     local r, i, code = find(self, id)
     if not r then return false end
